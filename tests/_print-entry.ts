@@ -29,5 +29,7 @@ export {
   assertionClaims, driveFolderId, googleCredentials, isCoverImage,
   pickNewest, pkcs8Bytes, thumbnailAt,
 } from '../src/server/google-drive';
-export { COVER_SOURCE_LABELS, coverKey, pointerKey } from '../src/server/cover';
+export {
+  COVER_SOURCE_LABELS, coverKey, pointerKey, resolveCover, COVERS_FIELD,
+} from '../src/server/cover';
 export * from './fixtures/print-fixture';

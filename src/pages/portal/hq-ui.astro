@@ -2998,7 +2998,7 @@ const NAV = [
       const sub = el('div', 'hq-doc-sub', known ? coverLine(known) : 'Checking Drive…');
       // A document that will print the blue grid is the one thing on
       // this tab worth noticing before you publish.
-      if (known?.source === 'grid') sub.classList.add('hq-when-late');
+      if (known?.source === 'grid' || known?.error) sub.classList.add('hq-when-late');
       meta.appendChild(sub);
       row.appendChild(meta);
       list.appendChild(row);
@@ -3010,7 +3010,7 @@ const NAV = [
         if (!cover) { sub.textContent = 'Could not read the cover.'; return; }
         COVERS.set(c.slug, cover);
         sub.textContent = coverLine(cover);
-        if (cover.source === 'grid') sub.classList.add('hq-when-late');
+        if (cover.source === 'grid' || cover.error) sub.classList.add('hq-when-late');
       })();
     }
     sec.appendChild(list);
@@ -3026,6 +3026,7 @@ const NAV = [
     focus: string;
     image: string | null;
     note: string | null;
+    error?: string | null;
   }
 
   function coverLine(cover: CoverStatus): string {
@@ -3037,6 +3038,7 @@ const NAV = [
       cover.filename ?? '',
       cover.image && crop ? `Crop: ${crop}` : '',
       cover.note ?? '',
+      cover.error ? `Cover not updated, the last one is kept: ${cover.error}` : '',
     ].filter(Boolean).join(' · ');
   }
 

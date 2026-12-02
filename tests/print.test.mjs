@@ -96,6 +96,8 @@ import {
   coverKey,
   pointerKey,
   COVER_SOURCE_LABELS,
+  resolveCover,
+  COVERS_FIELD,
   COVERS_FOLDER,
   COVER_TYPES,
   COVER_WIDTH,
@@ -884,6 +886,178 @@ ok('audit: the title block is still at its own coordinates',
 const longAudit = renderAudit({ ...CLIENT_AUDIT_WITH_COVER, subject: 'The Brooklyn Midnight Collective' });
 ok('audit: a long name is set smaller', longAudit.includes('cv__title--long'));
 is('audit: a short one is not', auditCover.includes('cv__title--long"'), false);
+
+/* ── the client's own covers folder ───────────────────────────── */
+
+// Each client's Report Covers sits in their internal folder, and the
+// Clients row links straight to it. Google and R2 are both stood in
+// for here, so what is tested is the deciding.
+
+is('covers field: the name Notion has', COVERS_FIELD, 'Report Covers Folder');
+
+{
+  // A real key, made here, since the sign-in signs with it.
+  const pair = await crypto.subtle.generateKey(
+    { name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' },
+    true, ['sign', 'verify'],
+  );
+  const der = new Uint8Array(await crypto.subtle.exportKey('pkcs8', pair.privateKey));
+  let bin = '';
+  for (const b of der) bin += String.fromCharCode(b);
+  const pem = `-----BEGIN PRIVATE KEY-----\n${btoa(bin).replace(/(.{64})/g, '$1\n')}\n-----END PRIVATE KEY-----\n`;
+  const KEY = JSON.stringify({ client_email: 'covers@example.iam.gserviceaccount.com', private_key: pem });
+
+  const bucket = () => {
+    const held = new Map();
+    return {
+      held,
+      async get(key) {
+        if (!held.has(key)) return null;
+        const v = held.get(key);
+        return { text: async () => (typeof v === 'string' ? v : ''), json: async () => JSON.parse(v) };
+      },
+      async put(key, value) { held.set(key, value); },
+      async delete(key) { for (const k of [].concat(key)) held.delete(k); },
+      async list({ prefix } = {}) {
+        return { objects: [...held.keys()].filter((k) => !prefix || k.startsWith(prefix)).map((key) => ({ key })), truncated: false };
+      },
+    };
+  };
+
+  const COVERS = '1Z_Ys7rOye5Tm4ASyTLy5Im6UHBoVCn1S';   // Internal / Reports / Report Covers
+  const CLIENT = '1enuxELA_dTyXQquuWXHlkW-QemjmPo8p';   // 01) Client x Blueprint
+
+  // A Drive of our own: what each folder holds, and which are shared.
+  const drive = (d) => async (input) => {
+    const url = new URL(String(input));
+    const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+    if (url.host === 'oauth2.googleapis.com') return json({ access_token: 'a-token' });
+    if (url.host === 'lh3.example') return new Response(new Uint8Array([255, 216, 255, 1, 2, 3]), { headers: { 'Content-Type': 'image/jpeg' } });
+    const one = url.pathname.match(/^\/drive\/v3\/files\/([^/]+)$/);
+    if (one) {
+      d.asked.push(`folder ${one[1]}`);
+      return d.shared.includes(one[1]) ? json({ id: one[1] }) : json({ error: { message: 'File not found' } }, 404);
+    }
+    if (url.pathname === '/drive/v3/files') {
+      const q = url.searchParams.get('q') ?? '';
+      const parent = (q.match(/'([^']+)' in parents/) ?? [])[1];
+      d.asked.push(`list ${parent}`);
+      if (d.down) return json({ error: { message: 'Backend Error' } }, 500);
+      // Drive lists a folder it will not show us as empty, not refused.
+      return json({ files: d.shared.includes(parent) || d.under.includes(parent) ? (d.folders[parent] ?? []) : [] });
+    }
+    return json({}, 404);
+  };
+
+  const photo = (id, name, modifiedTime) => ({
+    id, name, modifiedTime, mimeType: 'image/jpeg', size: '2000000',
+    thumbnailLink: `https://lh3.example/${id}=s220`,
+  });
+  const link = (id) => `https://drive.google.com/drive/folders/${id}`;
+  const SEAN = { folder: link(CLIENT), covers: link(COVERS), hero: null, focus: 'center' };
+
+  const run = async (d, { fields = SEAN, r2 = bucket() } = {}) => {
+    d.asked = [];
+    const realFetch = globalThis.fetch;
+    const realLog = console.log, realErr = console.error, realWarn = console.warn;
+    globalThis.fetch = drive(d);
+    console.log = console.error = console.warn = () => {};
+    try {
+      const env = { REPORTS_BUCKET: r2, NOTION_TOKEN: 'x', GOOGLE_SERVICE_ACCOUNT_JSON: KEY };
+      return { pointer: await resolveCover(env, 'sean-comma', fields), r2, asked: d.asked };
+    } finally {
+      globalThis.fetch = realFetch;
+      console.log = realLog; console.error = realErr; console.warn = realWarn;
+    }
+  };
+
+  const full = () => ({
+    shared: [COVERS, CLIENT],
+    under: ['f-legacy'],
+    folders: {
+      [COVERS]: [
+        photo('p-old', 'DSC04873.jpg', '2026-11-05T10:00:00Z'),
+        photo('p-new', 'DSC06180.jpg', '2026-12-02T10:00:00Z'),
+      ],
+      // The old place, inside the client-facing folder, still there.
+      [CLIENT]: [{ mimeType: 'application/vnd.google-apps.folder', id: 'f-legacy', name: 'Report Covers' }],
+      'f-legacy': [photo('p-legacy', 'old-place.jpg', '2026-12-30T10:00:00Z')],
+    },
+  });
+
+  // The ordinary case.
+  let got = await run(full());
+  is('linked: the cover comes from the linked folder', got.pointer.source, 'covers');
+  is('linked: and is the newest photo in it', got.pointer.filename, 'DSC06180.jpg');
+  is('linked: with nothing wrong to say', got.pointer.error ?? null, null);
+  ok('linked: a copy is stored for the print route', got.r2.held.has('reports/sean-comma/covers/p-new.jpg'));
+  ok('linked: and the choice is recorded', got.r2.held.has('reports/sean-comma/covers/current.json'));
+  ok('linked: the client-facing folder is not looked in',
+     !got.asked.some((a) => a.includes(CLIENT) || a.includes('f-legacy')));
+
+  // Client Folder may be empty: the link is enough.
+  got = await run(full(), { fields: { ...SEAN, folder: null } });
+  is('linked: Client Folder is not needed', got.pointer.filename, 'DSC06180.jpg');
+
+  // Not shared with the service account: the last cover is kept.
+  const r2 = (await run(full())).r2;
+  got = await run({ ...full(), shared: [CLIENT] }, { r2 });
+  is('unreadable: the cover in use is kept', got.pointer.source, 'covers');
+  is('unreadable: the very same photo', got.pointer.filename, 'DSC06180.jpg');
+  ok('unreadable: and the copy is still there', got.r2.held.has('reports/sean-comma/covers/p-new.jpg'));
+  ok('unreadable: the reason is recorded', /will not show us this client's Report Covers folder/.test(got.pointer.error ?? ''));
+  ok('unreadable: with the address to share it with', (got.pointer.error ?? '').includes('covers@example.iam.gserviceaccount.com'));
+  ok('unreadable: and it is in the stored pointer, for the panel',
+     /will not show us/.test(JSON.parse(got.r2.held.get('reports/sean-comma/covers/current.json')).error ?? ''));
+  ok('unreadable: it does not quietly use the old place instead', !got.asked.some((a) => a.includes('f-legacy')));
+
+  // Drive itself failing says what Drive said.
+  got = await run({ ...full(), down: true }, { r2 });
+  is('drive down: the cover in use is kept', got.pointer.filename, 'DSC06180.jpg');
+  ok('drive down: and the status is in the reason', /500/.test(got.pointer.error ?? ''));
+
+  // Reading it again afterwards clears the error.
+  got = await run(full(), { r2 });
+  is('recovered: the error is gone once it reads', got.pointer.error ?? null, null);
+
+  // Nothing kept and nothing readable: the grid, but never silently.
+  got = await run({ ...full(), shared: [] });
+  is('unreadable, first time: there is no cover to keep', got.pointer.source, 'grid');
+  ok('unreadable, first time: and it says why', Boolean(got.pointer.error));
+
+  // The Hero Photo still stands in when the folder cannot be read.
+  got = await run({ ...full(), shared: [] }, { fields: { ...SEAN, hero: 'https://example.com/hero.jpg' } });
+  is('unreadable: the Hero Photo stands in', got.pointer.source, 'hero');
+  ok('unreadable: and the reason is still said', Boolean(got.pointer.error));
+
+  // An empty folder is a decision: no photo. Hero Photo, then the grid.
+  const empty = full();
+  empty.folders[COVERS] = [];
+  got = await run(empty, { r2 });
+  is('empty folder: the grid, as before', got.pointer.source, 'grid');
+  ok('empty folder: with a note, not an error', Boolean(got.pointer.note) && !got.pointer.error);
+  got = await run(empty, { fields: { ...SEAN, hero: 'https://example.com/hero.jpg' } });
+  is('empty folder: the Hero Photo first', got.pointer.source, 'hero');
+
+  // A link that is not a folder is said.
+  got = await run(full(), { fields: { ...SEAN, covers: 'https://docs.google.com/spreadsheets/d/abc123defg456/edit' } });
+  ok('bad link: said, not guessed at', /Report Covers Folder on the Clients row is not a Drive folder link/.test(got.pointer.error ?? ''));
+
+  // No link: exactly the old way, inside Client Folder.
+  got = await run(full(), { fields: { ...SEAN, covers: null } });
+  is('no link: Report Covers inside Client Folder, as before', got.pointer.filename, 'old-place.jpg');
+  ok('no link: the internal folder is never asked for', !got.asked.some((a) => a.includes(COVERS)));
+  got = await run(full(), { fields: { ...SEAN, covers: null, folder: null } });
+  is('no link and no folder: the grid', got.pointer.source, 'grid');
+}
+
+// Both panels print the error, in full.
+{
+  const hq = readFileSync(new URL('../src/pages/portal/hq-ui.astro', import.meta.url), 'utf8');
+  const portal = readFileSync(new URL('../src/pages/portal/index.astro', import.meta.url), 'utf8');
+  ok('panel: HQ prints the reason', hq.includes('cover.error ?') && hq.includes('known?.error'));
+  ok('panel: the publishing panel prints it too', portal.includes('status.error'));
+}
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

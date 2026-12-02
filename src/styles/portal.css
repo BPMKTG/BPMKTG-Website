@@ -2583,6 +2583,8 @@ body.pt-dragging .pt-chip:hover { filter: none; transform: none; }
   border: 1px solid var(--pt-line-soft);
 }
 .pt-cover-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+/* The cover could not be refreshed. The reason, where it is seen. */
+.pt-cover-error { color: var(--pt-bad); font-weight: 600; }
 /* No photo, so no promise of one. The swatch stands in for the blue
    grid the cover falls back to. */
 .pt-cover-thumb-none {

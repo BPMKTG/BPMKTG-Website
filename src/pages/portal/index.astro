@@ -3520,6 +3520,7 @@ const NAV = [
     focus: string;
     image: string | null;
     note: string | null;
+    error?: string | null;
   }
 
   let coverRowEl: HTMLElement | null = null;
@@ -3579,6 +3580,13 @@ const NAV = [
       if (status.image) bits.push(`Crop: ${titleCase(status.focus)}`);
       text.appendChild(el('div', 'pt-doc-sub', bits.join(' · ')));
       if (status.note) text.appendChild(el('div', 'pt-doc-sub', status.note));
+      // The folder could not be read. Said in full, since the fix is
+      // in the sentence, and the cover above is the last good one.
+      if (status.error) {
+        const bad = el('div', 'pt-doc-sub pt-cover-error', `Cover not updated, the last one is kept. ${status.error}`);
+        bad.dataset.coverError = '1';
+        text.appendChild(bad);
+      }
     }
     row.appendChild(text);
   }

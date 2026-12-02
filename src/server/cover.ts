@@ -5,9 +5,27 @@
 
    The rule, in order:
 
-     1  the newest image in the client's Drive "Report Covers" folder
+     1  the newest image in the client's covers folder in Drive
      2  the Clients row's Hero Photo URL
      3  the blue grid, which is the template's own background
+
+   Where the client's covers folder is, per client, on their Clients
+   row in Notion:
+
+     Report Covers Folder set    that folder itself. It is the client's
+                                 own Reports / Report Covers, which
+                                 sits in their internal folder and is
+                                 shared with the service account
+     not set                     a "Report Covers" folder inside the
+                                 row's Client Folder, as it was before
+
+   The link is a field, not code, so a folder can be moved by pasting
+   its new link.
+
+   A folder that cannot be READ is not the same as a client with no
+   photo, and is not answered with a blank cover. The cover that was
+   in use stays in use, and the exact reason is recorded and shown in
+   the publishing panel and in HQ.
 
    Resolved on Publish and on Regenerate, never on a render. That
    split is the point of this file. A render has to be fast and it has
@@ -31,6 +49,7 @@ import {
   driveFolderId,
   fetchCoverBytes,
   findCoversFolder,
+  folderIsVisible,
   googleCredentials,
   listCoverImages,
   pickNewest,
@@ -62,6 +81,10 @@ export interface CoverPointer {
   at: string;
   /** Why it is not the Drive folder, in a sentence. Null when it is. */
   note: string | null;
+  /** The covers folder could not be read the last time it was looked
+   *  at, and this is what Drive said. The cover above is the one
+   *  that was already in use, kept. Absent or null when all is well. */
+  error?: string | null;
 }
 
 export interface CoverEnv {
@@ -93,12 +116,18 @@ export function pointerKey(slug: string): string {
   return `reports/${fileSlug(slug)}/covers/current.json`;
 }
 
-/* ── the client's two fields ──────────────────────────────────── */
+/* ── the client's fields ──────────────────────────────────── */
+
+/** The Clients field that links straight to a client's covers folder. */
+export const COVERS_FIELD = 'Report Covers Folder';
 
 export interface CoverFields {
   folder: string | null;
   hero: string | null;
   focus: CoverFocus;
+  /** The client's own Report Covers folder, when the row links
+   *  straight to it. Read in place of looking inside `folder`. */
+  covers?: string | null;
 }
 
 /**
@@ -118,6 +147,7 @@ export async function clientCoverFields(token: string, clientPageId: string): Pr
     folder: readUrl(p['Client Folder']),
     hero: heroImageUrl(readUrl(p['Hero Photo'])),
     focus: coverFocus(readSelect(p['Cover Focus'])),
+    covers: readUrl(p[COVERS_FIELD]),
   };
 }
 
@@ -235,32 +265,63 @@ export async function resolveCover(
     ? fallback('hero', fields.hero, note)
     : fallback('grid', null, note);
 
+  /**
+   * The covers folder could not be read. Not a blank cover: the Hero
+   * Photo if the client has one, and otherwise whatever cover was
+   * already in use, kept, with the reason beside it.
+   */
+  const unreadable = async (why: string): Promise<CoverPointer> => {
+    console.error('cover: not updated', slug, why);
+    const error = why.slice(0, 300);
+    if (fields.hero) return settle({ ...fallback('hero', fields.hero, null), error });
+    const kept = await readCoverPointer(env, slug);
+    if (kept?.key) return settle({ ...kept, error, at: now() });
+    return settle({ ...fallback('grid', null, null), error });
+  };
+
   if (!env.REPORTS_BUCKET) {
     // Nowhere to put a copy, so there is no point fetching one.
     return heroOrGrid('no R2 bucket is bound');
   }
 
-  const folderId = driveFolderId(fields.folder);
-  if (!folderId) {
+  const linked = (fields.covers ?? '').trim();
+  const linkedId = linked ? driveFolderId(linked) : null;
+  if (linked && !linkedId) {
+    return unreadable(`${COVERS_FIELD} on the Clients row is not a Drive folder link.`);
+  }
+
+  const clientFolderId = linkedId ? null : driveFolderId(fields.folder);
+  if (!linkedId && !clientFolderId) {
     return settle(heroOrGrid(
-      fields.folder ? 'Client Folder is not a Drive folder link' : 'Client Folder is empty',
+      fields.folder ? 'Client Folder is not a Drive folder link' : `${COVERS_FIELD} and Client Folder are both empty`,
     ));
   }
 
   const creds = googleCredentials(env);
   if (!creds) {
-    return settle(heroOrGrid('GOOGLE_SERVICE_ACCOUNT_JSON is not set'));
+    return linkedId
+      ? unreadable('GOOGLE_SERVICE_ACCOUNT_JSON is not set, so Drive cannot be read.')
+      : settle(heroOrGrid('GOOGLE_SERVICE_ACCOUNT_JSON is not set'));
   }
 
   try {
     const token = await accessToken(creds);
 
-    const coversId = await findCoversFolder(token, folderId);
-    if (!coversId) {
-      return settle(heroOrGrid('no "Report Covers" folder in the client folder'));
+    let coversId: string | null = linkedId;
+    if (linkedId) {
+      // Listing a folder that is not shared with us comes back empty,
+      // not refused, and empty means "no photo". So ask for the folder.
+      if (!(await folderIsVisible(token, linkedId))) {
+        return unreadable(`Drive will not show us this client's Report Covers folder. Share it with ${creds.clientEmail} as a Viewer, and check the ${COVERS_FIELD} link on their Clients row.`);
+      }
+    } else {
+      coversId = await findCoversFolder(token, clientFolderId as string);
+      if (!coversId) {
+        return settle(heroOrGrid('no "Report Covers" folder in the client folder'));
+      }
     }
 
-    const newest = pickNewest(await listCoverImages(token, coversId));
+    const newest = pickNewest(await listCoverImages(token, coversId as string));
     if (!newest) {
       return settle(heroOrGrid('"Report Covers" has no jpg, png or webp in it'));
     }
@@ -289,13 +350,13 @@ export async function resolveCover(
       hero: null,
       at: now(),
       note: null,
+      error: null,
     });
   } catch (err) {
     // A revoked share, a rejected key, a photo too big to use. The
-    // report still goes out; the panel says which source it used.
-    const why = err instanceof Error ? err.message : String(err);
-    console.error('cover: Drive lookup failed, falling back', slug, why);
-    return settle(heroOrGrid(why.slice(0, 200)));
+    // report still goes out, on the cover it already had, and the
+    // panel says exactly what Drive said.
+    return unreadable(err instanceof Error ? err.message : String(err));
   }
 }
 
@@ -316,6 +377,9 @@ export interface CoverStatus {
   focus: CoverFocus;
   image: string | null;
   note: string | null;
+  /** What Drive said when the covers folder could not be read. The
+   *  cover shown is the one that was already in use. */
+  error: string | null;
 }
 
 async function toStatus(
@@ -339,6 +403,7 @@ async function toStatus(
     focus,
     image,
     note: pointer.note,
+    error: pointer.error ?? null,
   };
 }
 

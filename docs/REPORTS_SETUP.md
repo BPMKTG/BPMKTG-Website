@@ -139,8 +139,9 @@ both at once.
 Optional. Without it the cover falls back to the Clients row's Hero
 Photo, and the blue grid after that. Nothing fails.
 
-The report cover is the newest image in a `Report Covers` folder
-inside the client's own shared Drive folder. Reading it needs a Google
+The report cover is the newest image in the client's own `Report
+Covers` folder in Drive (see 3b for where that is). Reading it needs a
+Google
 service account, which is a robot Google account with no password and
 no inbox: you share a folder with its address, the same way you would
 share with a person, and it can read that folder and nothing else.
@@ -197,10 +198,11 @@ blocking key *creation* and says nothing about keys that already
 exist, so reverting it probably leaves the key working, but "probably"
 is not a thing to build a monthly report on.
 
-**Per client, once.** Share the client's main folder with that address
-as **Viewer**, with notifications off. Inside that folder make a
-subfolder called `Report Covers`, and drop photos in it. Then paste
-the main folder's link into **Client Folder** on the Clients row.
+**Per client, once.** In the client's `02) Blueprint Internal` folder,
+make `Reports / Report Covers` and drop photos in it. Share that
+`Report Covers` folder with the address as **Viewer**, with
+notifications off. Then paste the folder's link into **Report Covers
+Folder** on the Clients row.
 
 The folders stay private throughout. Nothing is ever set to "anyone
 with the link".
@@ -236,7 +238,7 @@ records, so a missing `PORTAL_KV` disables share links entirely.
 - [ ] `GOOGLE_SERVICE_ACCOUNT_JSON` set, Production *(cover photos)*
 - [ ] `GOOGLE_SERVICE_ACCOUNT_JSON` set, Preview
 - [ ] each client's Drive folder shared with the service account, Viewer
-- [ ] each client's `Client Folder` filled in on the Clients row
+- [ ] each client's `Report Covers Folder` filled in on the Clients row, and that folder shared with the service account
 
 ---
 
@@ -353,27 +355,50 @@ zero.
 
 In order, stopping at the first that works:
 
-1. the newest image in `Report Covers`, inside the client's
-   **Client Folder**
+1. the newest image in the client's `Report Covers` folder
 2. the Clients row's **Hero Photo** URL
 3. the blue grid, which is the template's own background
 
-"Newest" is by Drive's modified time. Only `Report Covers` directly
-inside the client folder is looked at, case-insensitively, and only
-jpg, png and webp count. A HEIC straight off a phone is skipped on
-purpose: Chrome cannot draw one.
+**Where each client's `Report Covers` is.** Every client has two
+folders in Drive, and the covers live on the internal side:
 
-Two fields on Clients drive it:
+```
+<Client>/
+  01) <Client> × Blueprint/        what the client sees
+  02) Blueprint Internal/
+    Reports/
+      Report Covers/               photos go here, loose
+```
+
+The link to that `Report Covers` folder is pasted into **Report Covers
+Folder** on the client's Clients row. That field is the whole setting:
+move the folder and paste the new link, with no code change and
+nothing to set in Cloudflare. The folder has to be shared with the
+service account as a Viewer, since nothing above it is.
+
+File names do not matter and no subfolders are read. "Newest" is by
+Drive's modified time. Only jpg, png and webp count. A HEIC straight
+off a phone is skipped on purpose: Chrome cannot draw one. An
+**empty** folder means "no photo": Hero Photo, then the grid.
+
+The fields on Clients that drive it:
 
 | Property | Type | What it does |
 |---|---|---|
-| Client Folder | URL | the client's main shared Drive folder |
+| Report Covers Folder | URL | the link to this client's own `Report Covers` folder |
+| Hero Photo | URL | used when the folder has no photo in it |
 | Cover Focus | Select | Top / Center / Bottom. Which part survives the crop. Blank means Center |
+| Client Folder | URL | only read when Report Covers Folder is empty: a `Report Covers` folder directly inside it is used, which is where covers lived before |
 
-**Client Folder is not Drive Folder and not Content Vault.** Drive
-Folder is Blueprint's internal folder and Content Vault is a
-spreadsheet. Pasting either one in does no harm, it just falls back to
-the Hero Photo, but the cover will not be what you expected.
+### When the folder cannot be read
+
+A folder that cannot be read is not answered with a blank cover. The
+cover already in use stays in use (or the Hero Photo, if there is
+one), and the exact reason is printed in red under the client on HQ's
+Reports tab and in the publishing panel's Cover photo row. That
+covers: the folder not shared with the service account, a link that is
+not a Drive folder, Drive returning an error, and a photo too large to
+use. Fix what the line says and press Regenerate.
 
 ### What actually happens
 
@@ -403,7 +428,8 @@ renders it down, but it is relying on Drive to do something it is not
 contractually obliged to do. A 3MB export never has to find out.
 
 Nothing here can fail a render. Every path ends in a cover and a log
-line saying which source was used.
+line saying which source was used, and a cover that could not be
+refreshed says so where you publish.
 
 ### Checking it
 
@@ -414,7 +440,9 @@ Google, so opening the panel is cheap. It repaints after every Publish
 and Regenerate, which are the two actions that do look at Drive.
 
 A fallback says why on a second line, for example
-`no "Report Covers" folder in the client folder`.
+`"Report Covers" has no jpg, png or webp in it`. A cover that could
+not be refreshed says `Cover not updated, the last one is kept`,
+followed by the reason.
 
 ---
 

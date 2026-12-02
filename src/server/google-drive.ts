@@ -301,6 +301,19 @@ export async function findCoversFolder(token: string, parentId: string): Promise
   return match ? String(match.id) : null;
 }
 
+/** Can the service account see this folder at all? Listing a folder
+ *  it cannot see comes back empty rather than refused, so "empty" and
+ *  "not shared" have to be told apart by asking for the folder. */
+export async function folderIsVisible(token: string, folderId: string): Promise<boolean> {
+  const res = await fetch(`${DRIVE_FILES}/${encodeURIComponent(folderId)}?fields=id,trashed&supportsAllDrives=true`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (res.status === 404 || res.status === 403) return false;
+  if (!res.ok) throw new Error(`Drive returned ${res.status} for the covers folder.`);
+  const json: any = await res.json().catch(() => null);
+  return json?.trashed !== true;
+}
+
 /** Is this row an image we can actually put on a cover? */
 export function isCoverImage(file: { mimeType?: unknown }): boolean {
   const type = String(file?.mimeType ?? '').toLowerCase();
