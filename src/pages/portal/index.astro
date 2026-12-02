@@ -3732,8 +3732,15 @@ const NAV = [
     return Boolean(panel);
   }
 
+  /** Publishing lives in Blueprint HQ now (Reports tab): preview,
+   *  publish, regenerate, audits and the cover photo are all there.
+   *  So the portal no longer draws its own copy, even for Blueprint,
+   *  and the Reports tab looks to us the way it looks to the client.
+   *  The panel is kept, switched off, in case HQ is ever unreachable. */
+  const PUBLISHING_IN_PORTAL = false;
+
   function adminPanel(): HTMLElement | null {
-    if (!ADMIN) return null;
+    if (!PUBLISHING_IN_PORTAL || !ADMIN) return null;
     const snapshots = ADMIN.snapshots ?? [];
     const audits = ADMIN.audits ?? [];
     if (!snapshots.length && !audits.length) return null;

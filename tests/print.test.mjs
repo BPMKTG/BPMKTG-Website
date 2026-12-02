@@ -1078,6 +1078,9 @@ is('covers field: the name Notion has', COVERS_FIELD, 'Report Covers Folder');
   const portal = readFileSync(new URL('../src/pages/portal/index.astro', import.meta.url), 'utf8');
   ok('panel: HQ prints the reason', hq.includes('cover.error ?') && hq.includes('known?.error'));
   ok('panel: the publishing panel prints it too', portal.includes('status.error'));
+  // Publishing is done from HQ. The portal's own copy stays switched off.
+  ok('panel: the portal does not draw a publishing panel',
+     /const PUBLISHING_IN_PORTAL = false;/.test(portal) && /if \(!PUBLISHING_IN_PORTAL \|\| !ADMIN\) return null;/.test(portal));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);
