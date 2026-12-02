@@ -347,6 +347,20 @@ ok('report: breaks are before, not after', monthly.includes('break-before:page')
 is('report: and never after, which would add a blank sheet',
    monthly.includes('page-break-after'), false);
 ok('report: the renderer is told when it is ready', monthly.includes('data-print-ready'));
+// A page is a fixed sheet and its words are not a fixed length. Each
+// body sits in a box the ready script can draw smaller, so a long
+// month ends above the footer instead of under it.
+is('report: every interior page has a body that can be fitted',
+   (monthly.match(/<div class="pg pg--body">/g) ?? []).length,
+   (monthly.match(/<div class="pg__fit">/g) ?? []).length);
+ok('report: the footer comes after the fitted body, not inside it',
+   monthly.split('<div class="pg pg--body">').slice(1).every((pg) => {
+     const fit = pg.indexOf('<div class="pg__fit">');
+     const ft = pg.indexOf('<div class="ft">');
+     return fit >= 0 && ft > fit && pg.slice(ft - 6, ft) === '</div>';
+   }));
+ok('report: pages are fitted before the renderer is told', /fit\(\)\}catch\(e\)\{\}document\.documentElement\.setAttribute\('data-print-ready'/.test(monthly));
+ok('report: and never shrunk past readable', /lo=0\.72/.test(monthly));
 is('report: delta arrows are drawn, not typed',
    monthly.includes('▲') || monthly.includes('▼'), false);
 ok('report: and drawn as polygons', monthly.includes('<polygon'));

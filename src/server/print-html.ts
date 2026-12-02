@@ -114,9 +114,13 @@ export function footer(ctx: PageCtx, n: number, of: number): string {
  * `of` is threaded through rather than counted at the end, because a
  * footer reading "02 / 06" has to agree with how many pages were
  * actually built, and a report whose Shows page is empty has five.
+ *
+ * The body sits in its own box, `.pg__fit`, so that a page with more
+ * words on it than the sheet has room for can be drawn a little
+ * smaller and still end above the footer. See FIT in the ready script.
  */
 export function bodyPage(ctx: PageCtx, n: number, of: number, inner: string): string {
-  return `<div class="pg pg--body">${header(ctx)}${inner}${footer(ctx, n, of)}</div>`;
+  return `<div class="pg pg--body">${header(ctx)}<div class="pg__fit">${inner}</div>${footer(ctx, n, of)}</div>`;
 }
 
 /* ── the shell ────────────────────────────────────────────────── */
@@ -129,10 +133,46 @@ export function bodyPage(ctx: PageCtx, n: number, of: number, inner: string): st
  * moments gives a PDF set in Times. This resolves after the fonts are
  * in use and every image has decoded or failed, and the generator
  * waits for the attribute rather than for a timeout.
+ *
+ * Before it says ready, it fits each page. A page is a fixed sheet and
+ * what goes on it is not a fixed length: a four-line headline, a long
+ * note from Mason, ten checklist lines that each wrap. Left alone the
+ * extra runs under the footer rule and the last block falls off the
+ * sheet. So a body taller than its room is zoomed down until it ends
+ * where the page's own padding ends, which re-flows the text rather
+ * than squashing it. It is measured after the fonts are in, since the
+ * fallback font wraps differently. Never below FIT_FLOOR: past that
+ * the page has too much on it and smaller type is not the answer.
  */
+export const FIT_FLOOR = 0.72;
 const READY_SCRIPT = `
 (function(){
-  var done=function(){document.documentElement.setAttribute('data-print-ready','1')};
+  var fit=function(){
+    var pages=document.querySelectorAll('.pg--body');
+    for(var p=0;p<pages.length;p++){
+      var box=pages[p].querySelector('.pg__fit');
+      if(!box)continue;
+      var cs=getComputedStyle(pages[p]);
+      var room=pages[p].clientHeight-parseFloat(cs.paddingTop)-parseFloat(cs.paddingBottom);
+      var tall=function(){return box.getBoundingClientRect().height>room+0.5};
+      if(!tall())continue;
+      // Smaller type wraps less, so the size that fits is not the
+      // ratio of the two heights. Halve the gap between a size that is
+      // known to fit and one that is known not to.
+      var set=function(v){box.style.zoom=String(v)};
+      var lo=${FIT_FLOOR},hi=1,z=lo;
+      set(lo);
+      if(!tall()){
+        for(var i=0;i<7;i++){
+          var mid=(lo+hi)/2;set(mid);
+          if(tall())hi=mid;else lo=mid;
+        }
+        z=lo;set(z);
+      }
+      pages[p].setAttribute('data-fit',z.toFixed(3));
+    }
+  };
+  var done=function(){try{fit()}catch(e){}document.documentElement.setAttribute('data-print-ready','1')};
   var imgs=Array.prototype.slice.call(document.images);
   var waits=imgs.map(function(i){return i.decode?i.decode().catch(function(){}):Promise.resolve()});
   waits.push(document.fonts?document.fonts.ready:Promise.resolve());
