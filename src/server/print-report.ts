@@ -365,6 +365,9 @@ function shows(
   // drawn; the averages above still count every show.
   const drawn = bars.slice(-5);
 
+  // The labels sit in a row of their own under the bars, so that row
+  // has to be padded on both sides exactly as the bars are, or every
+  // label drifts off its bar.
   const chart = drawn.length ? `<div class="c2 g28" style="grid-template-columns:300px minmax(0,1fr);align-items:end">
   <div style="display:flex;align-items:flex-end;gap:36px;height:240px;border-bottom:1px solid ${T.ruleStrong};padding:0 20px">
     ${drawn.map((b, i) => `<div style="display:flex;flex-direction:column;align-items:center;gap:6px;flex:1">
@@ -374,7 +377,7 @@ function shows(
   </div>
   ${stats.length ? `<div class="c2 g12">${stats.map(showStat).join('')}</div>` : '<div></div>'}
 </div>
-<div style="display:flex;gap:36px;padding-left:20px;margin-top:-16px;font-size:12px;color:${T.ink2};width:300px;box-sizing:border-box">
+<div style="display:flex;gap:36px;padding:0 20px;margin-top:-16px;font-size:12px;color:${T.ink2};width:300px;box-sizing:border-box">
   ${drawn.map((b) => `<div style="flex:1;text-align:center">${esc(b.title)}<br>${esc(dayLabel(b.date))}${
     b.soldOut ? '<br>sold out' : b.capacity ? `<br>${Math.round((b.sold / b.capacity) * 100)}% sold` : ''
   }</div>`).join('')}

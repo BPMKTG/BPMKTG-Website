@@ -347,6 +347,13 @@ ok('report: breaks are before, not after', monthly.includes('break-before:page')
 is('report: and never after, which would add a blank sheet',
    monthly.includes('page-break-after'), false);
 ok('report: the renderer is told when it is ready', monthly.includes('data-print-ready'));
+// The bars and the labels under them are two rows. Padded alike, a
+// label is centred on its bar; padded on one side only, it is not.
+{
+  const src = readFileSync(new URL('../src/server/print-report.ts', import.meta.url), 'utf8');
+  ok('report: show labels are padded on both sides, like the bars',
+     !src.includes('padding-left:20px;margin-top:-16px') && src.includes('gap:36px;padding:0 20px;margin-top:-16px'));
+}
 // A page is a fixed sheet and its words are not a fixed length. Each
 // body sits in a box the ready script can draw smaller, so a long
 // month ends above the footer instead of under it.
