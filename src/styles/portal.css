@@ -2191,6 +2191,9 @@ button.pt-row:active, a.pt-row:active { background: var(--pt-tint); }
 .pt-mason .pt-card-body p { font-size: .92rem; line-height: 1.6; color: var(--pt-ink-2); }
 .pt-mason .pt-card-body p + p { margin-top: var(--pt-3); }
 .pt-mason { border-left: 3px solid var(--pt-navy); }
+/* Its own card, so it stands off whatever is above it (the documents
+   shelf, usually) by the same gap that shelf keeps from the pickers. */
+.pt-mason { margin-top: var(--pt-5); }
 
 .pt-print-only { display: none; }
 
