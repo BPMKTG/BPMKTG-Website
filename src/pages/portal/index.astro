@@ -334,6 +334,8 @@ const NAV = [
   import {
     bindSheet, closeSheet, openSheet, sheetField, sheetSubmit,
   } from '../../scripts/portal-sheet';
+  import { createTodos, type TodoMomentRef } from '../../scripts/portal-todos';
+  import { todoSortKey, type PortalTodo } from '../../data/todos';
   import {
     canClientMove,
     contentSide,
@@ -414,6 +416,19 @@ const NAV = [
    *  is a permission. Every write is decided again on the server. */
   let VIEWER: PortalViewer = { role: 'client' };
 
+  /** The to-dos the client or Blueprint added by hand. Their own list,
+   *  beside the calendar's steps and never mixed into them. */
+  const TODOS = createTodos({
+    slug: () => SLUG,
+    role: () => (VIEWER.role === 'admin' ? 'admin' : 'client'),
+    moments: (): TodoMomentRef[] => cal.rows()
+      .filter((it) => !!it.id && !!it.momentType)
+      .map((it) => ({ id: it.id as string, title: it.title, date: it.date, kind: momentKind(it) })),
+    toast,
+    undoToast,
+    changed: () => { if (DATA) renderHome(DATA); },
+  });
+
   /** What kind of client this portal is for, as the payload says. An
    *  artist until it says otherwise, which is every payload there was
    *  before client types. Everything that differs by type is read off
@@ -486,6 +501,7 @@ const NAV = [
     // "now". Turned round once, here, before anything draws.
     payload.snapshots = snapshotsNewestFirst(payload.snapshots);
     DATA = payload;
+    TODOS.set(payload.todos);
     mount(payload);
   }
 
@@ -832,13 +848,19 @@ const NAV = [
       listCard('Your to-dos', todos.slice(0, 6), {
         emptyIcon: 'check',
         emptyTitle: "Nothing on you right now",
-        emptyBody: "When we need something from you, it shows up here and on your calendar.",
+        emptyBody: "When we need something from you, it shows up here and on your calendar. You can add your own too.",
       }, { count: Math.max(0, todos.length - 6), href: '#/calendar', label: 'in the next two weeks' },
         (() => {
           // Only worth saying when there was something to do this week.
+          // The ones they or we added count beside the calendar's own.
           const t = weekTally(data.calendar);
-          return t.all ? `${t.done} of ${t.all} done this week` : null;
-        })()),
+          const mine = TODOS.tally();
+          const all = t.all + mine.all;
+          return all ? `${t.done + mine.done} of ${all} done this week` : null;
+        })(),
+        // The to-dos they or we added. Never cut to make six: the "more"
+        // link leads to the calendar, and these are not on it.
+        { added: TODOS.onHome(), action: TODOS.addButton() }),
     );
 
     // "Coming up" is what WE are doing next. Client-owned rows belong in
@@ -1137,6 +1159,9 @@ const NAV = [
     more?: { count: number; href: string; label: string },
     /** A line beside the title. Left off when there is nothing to say. */
     note?: string | null,
+    /** Added to-dos to draw in the same list, and the button that adds
+     *  one. Only the to-do card passes these. */
+    extra?: { added: PortalTodo[]; action: HTMLElement },
   ): HTMLElement {
     const card = el('section', 'pt-card');
     const head = el('div', 'pt-card-head');
@@ -1144,8 +1169,16 @@ const NAV = [
     if (note) head.appendChild(el('span', 'pt-card-note', note));
     card.appendChild(head);
     const body = el('div', 'pt-card-body');
+    const added = extra?.added ?? [];
+    // Above the list, not under it: six rows down is a long way to go
+    // on a phone to find the one button on the card.
+    if (extra) {
+      const bar = el('div', 'pt-todo-bar');
+      bar.appendChild(extra.action);
+      body.appendChild(bar);
+    }
 
-    if (!items.length) {
+    if (!items.length && !added.length) {
       const e = el('div', 'pt-empty');
       const ic = el('div', 'pt-empty-icon');
       ic.appendChild(icon(empty.emptyIcon));
@@ -1155,8 +1188,20 @@ const NAV = [
       const list = el('ul');
       // One tick box in the list means every row leaves room for one,
       // or the dates and titles step in and out as you read down.
-      const pad = items.some(canTick);
-      for (const it of items) list.appendChild(itemRow(it, pad));
+      const pad = added.length > 0 || items.some(canTick);
+      // One list, by date. An added to-do with no date is "Anytime" and
+      // leads; a calendar row with no date still trails, as it always
+      // has. Added ones already done come last, struck through.
+      const rows: { at: number; draw: () => HTMLLIElement }[] = [
+        ...items.map((it) => ({
+          at: parseNotionDate(it.date)?.getTime() ?? Infinity,
+          draw: () => itemRow(it, pad),
+        })),
+        ...added.filter((t) => !t.done).map((t) => ({ at: todoSortKey(t), draw: () => TODOS.row(t) })),
+      ];
+      rows.sort((a, b) => (a.at === b.at ? 0 : a.at < b.at ? -1 : 1));
+      for (const r of rows) list.appendChild(r.draw());
+      for (const t of added) if (t.done) list.appendChild(TODOS.row(t));
       body.appendChild(list);
       // A card that quietly drops the seventh item is a card that can
       // hide a shoot. Say how many, and where they are.
@@ -2724,6 +2769,7 @@ const NAV = [
       const payload = await res.json() as PortalPayload;
       cal.setRows(payload.calendar);
       if (DATA) DATA.calendar = payload.calendar;
+      TODOS.set(payload.todos);
       syncCalendarContent();
       redrawSteps();
       return true;

@@ -271,6 +271,7 @@ const NAV = [
   import { notificationSheet } from '../../scripts/portal-app';
   import { momentVaultBlock, mountVault, mountVaultOverview, syncVaultsOnOpen, type VaultMount } from '../../scripts/portal-vault';
   import { clear, el, icon, q, qq, show } from '../../scripts/portal-dom';
+  import { createTodos, type Todos } from '../../scripts/portal-todos';
 
   const VIEWS = ['today', 'clients', 'calendar', 'content', 'vault', 'playbooks', 'pipeline', 'reports'] as const;
   type View = typeof VIEWS[number];
@@ -668,6 +669,7 @@ const NAV = [
     root.appendChild(detailFacts(c, f));
     root.appendChild(linksCard(c));
     root.appendChild(todosCard(c));
+    root.appendChild(addedTodosCard(c));
     root.appendChild(calendarCard(c));
     root.appendChild(clientBoard(c.slug));
     root.appendChild(reportsCard(c));
@@ -983,6 +985,69 @@ const NAV = [
       list.appendChild(r);
     }
     body.appendChild(list);
+    return card;
+  }
+
+  /** One list of added to-dos per client, kept while HQ is open so
+   *  coming back to a client's page does not blank the card. */
+  const ADDED_TODOS = new Map<string, { todos: Todos; draw: () => void; loaded: boolean }>();
+
+  /**
+   * The to-dos the client or we added by hand: the same list their home
+   * page shows, with the same rows, ticked and edited from here.
+   *
+   * Read from the client's own endpoint rather than HQ's payload, so it
+   * is never the cached copy and a to-do added here is on their home
+   * page the next time it loads.
+   */
+  function addedTodosCard(c: CardClient): HTMLElement {
+    const { card, body } = cardShell('To-dos');
+    let entry = ADDED_TODOS.get(c.slug);
+    if (!entry) {
+      const made = {
+        loaded: false,
+        draw: () => {},
+        todos: createTodos({
+          slug: () => c.slug,
+          role: () => 'admin',
+          moments: () => ((HQ?.calendar ?? []) as HqCalItem[])
+            .filter((m) => m.clientId === c.pageId && m.kind === 'Moment')
+            .map((m) => ({ id: m.id, title: m.title, date: m.date, kind: momentKind(m) })),
+          toast,
+          changed: () => made.draw(),
+        }),
+      };
+      entry = made;
+      ADDED_TODOS.set(c.slug, made);
+    }
+    const mine = entry;
+
+    mine.draw = () => {
+      clear(body);
+      if (!mine.loaded) {
+        body.appendChild(el('p', 'hq-none', 'Loading their to-dos…'));
+        return;
+      }
+      const bar = el('div', 'pt-todo-bar');
+      bar.appendChild(mine.todos.addButton());
+      body.appendChild(bar);
+      const all = mine.todos.all();
+      if (!all.length) {
+        body.appendChild(el('p', 'hq-none', 'No added to-dos. Add one and it shows on their home page.'));
+      } else {
+        const list = el('ul', 'hq-todos');
+        for (const t of all) list.appendChild(mine.todos.row(t));
+        body.appendChild(list);
+      }
+    };
+    mine.draw();
+
+    void mine.todos.load().then((ok) => {
+      if (ok) { mine.loaded = true; mine.draw(); return; }
+      if (mine.loaded) return;
+      clear(body);
+      body.appendChild(el('p', 'hq-none', 'Their to-dos did not load. Reload the page to try again.'));
+    });
     return card;
   }
 

@@ -6668,5 +6668,85 @@ section('Pictures · shown whole or not at all');
      [routeFor(req('same-origin')), routeFor(req('cors')), routeFor(req('no-cors')), fire(req('same-origin')), fire(req('cors'))], [null, null, null, null, null]);
 }
 
+/* ── added to-dos ──────────────────────────────────────────────── */
+{
+  const L = await import('../.tmp-portal-lib.mjs');
+  const todo = (o = {}) => ({ id: 't1', text: 'Send the photos', done: false, due: null, addedBy: 'Client',
+    doneBy: null, doneAt: null, momentId: null, note: '', created: '2026-12-01T10:00:00.000Z', ...o });
+  // Monday 7 Dec 2026 to Sunday 13 Dec.
+  const wed = new Date(2026, 11, 9, 12);
+
+  is('todos: text is trimmed and one line; empty, too long or not text is refused',
+     [L.cleanTodoText('  a \n b  '), L.cleanTodoText('   '), L.cleanTodoText('x'.repeat(200))?.length, L.cleanTodoText('x'.repeat(201)), L.cleanTodoText(5)],
+     ['a b', undefined, 200, undefined, undefined]);
+  is('todos: a due date is a real day or nothing',
+     [L.cleanTodoDue('2026-12-10'), L.cleanTodoDue(''), L.cleanTodoDue(null), L.cleanTodoDue('2026-02-30'), L.cleanTodoDue('tomorrow')],
+     ['2026-12-10', null, null, undefined, undefined]);
+  is('todos: a client edits or deletes only what they added; Blueprint any',
+     [L.canEditTodo(todo(), 'client'), L.canEditTodo(todo({ addedBy: 'Blueprint' }), 'client'),
+      L.canEditTodo(todo({ addedBy: null }), 'client'), L.canEditTodo(todo({ addedBy: 'Blueprint' }), 'admin'), L.canEditTodo(todo(), 'admin')],
+     [true, false, false, true, true]);
+  is('todos: a request that names one bad field is refused whole',
+     [L.readTodoPatch({ text: 'ok', due: 'nope' }, true), L.readTodoPatch({}, true), L.readTodoPatch({ done: 'yes' }, false),
+      L.readTodoPatch({ momentId: 'not-an-id' }, false)],
+     [null, null, null, null]);
+  is('todos: a tick alone is not an edit, a new date is',
+     [L.patchEdits({ done: true }), L.patchEdits({ due: null }), L.patchEdits({ text: 'x' })], [false, true, true]);
+  is('todos: Anytime leads, then by date, then the done ones',
+     L.sortTodos([todo({ id: 'c', due: '2026-12-20' }), todo({ id: 'd', done: true, doneAt: '2026-12-08T09:00:00Z' }),
+       todo({ id: 'b', due: '2026-12-10' }), todo({ id: 'a' })]).map((t) => t.id), ['a', 'b', 'c', 'd']);
+
+  is('todos: one with a due date counts in the week it is due, done or not',
+     [L.todoWeekCount(todo({ due: '2026-12-10' }), wed), L.todoWeekCount(todo({ due: '2026-12-10', done: true, doneAt: '2026-12-09T10:00:00Z' }), wed),
+      L.todoWeekCount(todo({ due: '2026-12-14' }), wed), L.todoWeekCount(todo({ due: '2026-12-06' }), wed)],
+     [{ all: 1, done: 0 }, { all: 1, done: 1 }, { all: 0, done: 0 }, { all: 0, done: 0 }]);
+  is('todos: Anytime counts by Done At: not while open, and only in the week it was ticked',
+     [L.todoWeekCount(todo(), wed), L.todoWeekCount(todo({ done: true, doneAt: new Date(2026, 11, 8, 15).toISOString() }), wed),
+      L.todoWeekCount(todo({ done: true, doneAt: new Date(2026, 11, 2, 15).toISOString() }), wed)],
+     [{ all: 0, done: 0 }, { all: 1, done: 1 }, { all: 0, done: 0 }]);
+  is('todos: the tally adds them up',
+     L.todosWeekTally([todo({ due: '2026-12-10' }), todo({ due: '2026-12-11', done: true }), todo(),
+       todo({ done: true, doneAt: new Date(2026, 11, 7, 9).toISOString() })], wed), { all: 3, done: 2 });
+  is('todos: open ones always show; a done one stays for the week it was ticked in',
+     [L.showsOnHome(todo({ due: '2025-01-01' }), wed), L.showsOnHome(todo({ done: true, doneAt: new Date(2026, 11, 8).toISOString() }), wed),
+      L.showsOnHome(todo({ done: true, doneAt: new Date(2026, 10, 30).toISOString() }), wed)], [true, true, false]);
+
+  const at = new Date('2026-12-09T18:00:00.000Z');
+  is('todos: a tick stamps Done By and Done At, and an untick clears both',
+     [L.todoProperties({ done: true }, 'Client', at), L.todoProperties({ done: false }, 'Blueprint', at)],
+     [{ Done: { checkbox: true }, 'Done By': { select: { name: 'Client' } }, 'Done At': { date: { start: '2026-12-09T18:00:00.000Z' } } },
+      { Done: { checkbox: false }, 'Done By': { select: null }, 'Done At': { date: null } }]);
+  is('todos: an edit writes only what it names',
+     Object.keys(L.todoProperties({ text: 'New words', due: null }, 'Client', at)).sort(), ['Due', 'To-Do']);
+
+  // Whose to-do is it? Asked of Notion, never of the request.
+  const SEAN = '3f7c8be8-be72-8123-a420-fb9aef6bc0e9';
+  const OTHER = '41cc8be8-be72-818d-826c-d0b2299aedc5';
+  const page = (o = {}) => ({ id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', archived: false, in_trash: false,
+    parent: { type: 'database_id', database_id: L.TODOS_DB },
+    properties: { 'To-Do': { type: 'title', title: [{ plain_text: 'Theirs' }] }, Client: { type: 'relation', relation: [{ id: SEAN }] }, Done: { type: 'checkbox', checkbox: false } }, ...o });
+  const realFetch = globalThis.fetch;
+  const asked = [];
+  const serve = (p) => { globalThis.fetch = async (url, init) => { asked.push([String(url), init?.method ?? 'GET']); return new Response(JSON.stringify(p), { status: 200 }); }; };
+  try {
+    serve(page());
+    const mine = await L.fetchOwnedTodo('tok', SEAN, page().id);
+    const theirs = await L.fetchOwnedTodo('tok', OTHER, page().id);
+    is('todos: a to-do is found for its own client and not for another', [mine?.text, theirs], ['Theirs', null]);
+    serve(page({ archived: true }));
+    is('todos: a deleted one is not found', await L.fetchOwnedTodo('tok', SEAN, page().id), null);
+    serve(page({ parent: { type: 'database_id', database_id: 'cb355a1b-fc2b-4550-86f2-f572b4a5040f' } }));
+    is('todos: a page from another database is not a to-do, whoever it belongs to', await L.fetchOwnedTodo('tok', SEAN, page().id), null);
+    asked.length = 0;
+    is('todos: something that is not a page id is never asked for',
+       [await L.fetchOwnedTodo('tok', SEAN, '../clients'), asked.length], [null, 0]);
+  } finally { globalThis.fetch = realFetch; }
+
+  // On screen: plain text only.
+  const { readFileSync } = await import('node:fs');
+  const ui = readFileSync(new URL('../src/scripts/portal-todos.ts', import.meta.url), 'utf8');
+  is('todos: the screen never sets HTML', /innerHTML|insertAdjacentHTML|outerHTML/.test(ui), false);
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

@@ -4530,3 +4530,44 @@ div.pt-pb-step-editing { border: 1px solid var(--pt-line); border-radius: var(--
 .pt-own-toggle input { accent-color: var(--pt-blue); }
 .pt-lane-own { border-style: dashed; }
 .pt-filters .pt-input-search { width: 170px; padding-top: 6px; padding-bottom: 6px; font-size: .8rem; }
+
+
+/* ══════════════════════════════════════════════════════════════
+   ADDED TO-DOS
+   The ones a client or Blueprint typed in themselves. They wear the
+   same row as a calendar to-do; only what is new is styled here.
+   ══════════════════════════════════════════════════════════════ */
+
+/* "Anytime" in the slot a date sits in: two short lines, so the chip is
+   the size of a dated one and the titles line up. */
+.pt-datechip-any { justify-content: center; padding: 6px 0; }
+.pt-datechip-any .pt-datechip-m { line-height: 1.25; }
+
+.pt-todo-note {
+  max-width: 100%;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+
+.pt-todo-bar { margin-bottom: var(--pt-3); }
+.pt-todo-add { display: inline-flex; align-items: center; gap: var(--pt-2); min-height: 40px; }
+
+.pt-todo-count {
+  display: block; margin-top: var(--pt-1); min-height: 1em;
+  font-size: .72rem; color: var(--pt-muted); text-align: right;
+}
+
+.pt-sheet-foot .pt-todo-del { flex: 0 1 auto; color: var(--pt-bad, #b3261e); }
+.pt-sheet-foot .pt-todo-del-armed {
+  flex: 1; background: var(--pt-bad, #b3261e); border-color: var(--pt-bad, #b3261e); color: #fff;
+}
+
+.pt-todo-read { margin: 0; font-size: 1rem; font-weight: 600; color: var(--pt-ink); overflow-wrap: anywhere; }
+.pt-todo-read-note {
+  margin: var(--pt-3) 0 0; font-size: .88rem; color: var(--pt-ink);
+  white-space: pre-wrap; overflow-wrap: anywhere;
+}
+
+.pt-row[data-todo-id] .pt-row-title > span:first-child { overflow-wrap: anywhere; min-width: 0; }
+
+/* In HQ the list sits in a card with no list of its own to borrow from. */
+.hq-todos { list-style: none; margin: 0; padding: 0; }

@@ -79,3 +79,6 @@ export * from '../src/data/slides';
 export {
   advanceSlides, attachSlides, changeManifest, dropManifest, readManifest, slidesAnswer,
 } from '../src/server/slides';
+// Added to-dos: the rules, and what a write to Notion is shaped like.
+export * from '../src/data/todos';
+export { TODOS_DB, fetchOwnedTodo, fetchTodos, shapeTodo, todoProperties } from '../src/server/todos';

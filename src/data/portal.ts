@@ -1313,6 +1313,9 @@ export interface PortalPayload {
   /** Photo sets and footage batches we owe, for a client type that
    *  has them. Absent for an artist. See src/data/deliveries.ts. */
   deliveries?: import('./deliveries').Delivery[];
+  /** To-dos somebody typed in, for the home page's card. Absent on an
+   *  older payload, which reads as none. See src/data/todos.ts. */
+  todos?: import('./todos').PortalTodo[];
   /** Admin only, grafted per request and never cached. Everything in
    *  here is a draft or a control, so it must not be able to reach a
    *  client even through a stale cache entry. */

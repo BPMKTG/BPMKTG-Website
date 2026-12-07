@@ -22,6 +22,7 @@ import {
   fetchSnapshots,
   findClientBySlug,
 } from '../../../src/server/portal-notion';
+import { fetchTodos } from '../../../src/server/todos';
 import {
   fetchClientAudits,
   fetchPortalAudits,
@@ -105,7 +106,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env, params })
     // their portal switched off gets the same 404 as everyone else.
     if (!record || !record.portalEnabled) return portalNotFound();
 
-    const [calendar, snapshots, pipeline, contentSchema, audits, brief] = await Promise.all([
+    const [calendar, snapshots, pipeline, contentSchema, audits, brief, todos] = await Promise.all([
       fetchCalendar(env.NOTION_TOKEN, record.pageId, record.client.artist),
       fetchSnapshots(env.NOTION_TOKEN, record.pageId),
       fetchContentAndDeliveries(env.NOTION_TOKEN, record.pageId),
@@ -123,6 +124,13 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env, params })
       // admin block it belongs in the cached body: a client who sees
       // it is meant to.
       readBrief(env, record.slug, record.brandBriefUrl),
+      // The to-dos somebody typed in. Their own database, so a failure
+      // here costs the home page that part of one card and nothing
+      // else: the calendar, the board and the reports still load.
+      fetchTodos(env.NOTION_TOKEN, record.pageId).catch((err) => {
+        console.error('portal: to-dos threw', err);
+        return [];
+      }),
     ]);
 
     // What this type of client is not sent, taken out here so that no
@@ -143,6 +151,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env, params })
       { client: record.client, brief, calendar, snapshots, content, contentSchema: schema, audits },
       record.type,
     );
+    payload.todos = todos;
     // What we owe a client who posts for themselves. Only a type that
     // has deliveries is sent the list, empty or not, so an artist's
     // payload has no such key.
