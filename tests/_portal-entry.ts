@@ -82,3 +82,8 @@ export {
 // Added to-dos: the rules, and what a write to Notion is shaped like.
 export * from '../src/data/todos';
 export { TODOS_DB, fetchOwnedTodo, fetchTodos, shapeTodo, todoProperties } from '../src/server/todos';
+// Editing a card from HQ, and the link between a film session and
+// the pieces it feeds.
+export * from '../src/data/card-edit';
+export { canFeed, cardProperties, fetchOwnedCard, isClientPiece, FEEDS_PROP } from '../src/server/card-edit';
+export { planFilmLinks, filmSessionFor } from '../src/data/pieces';

@@ -84,6 +84,8 @@ export interface PieceStep {
   /** Added by the client and waiting for one of us to confirm. A
    *  pending step owes nothing yet. */
   pending?: boolean;
+  /** On a film session: the pieces it is filmed for. */
+  feeds?: string[];
 }
 
 export interface PieceMoment {
@@ -197,16 +199,49 @@ const day = (iso: string | null | undefined): string => (iso ?? '').slice(0, 10)
  * out films nothing.
  */
 export function filmByFor(step: PieceStep, steps: readonly PieceStep[]): string | null {
+  return day(filmSessionFor(step, steps)?.date) || null;
+}
+
+/** The session itself, for the link between it and the piece. */
+export function filmSessionFor(step: PieceStep, steps: readonly PieceStep[]): PieceStep | null {
   const on = day(step.date);
   if (!on || !step.momentId) return null;
-  let best = '';
+  let best: PieceStep | null = null;
   for (const s of steps) {
     if (s.flow !== FILM_SESSION_FLOW || STEP_OUT.includes(s.status ?? '')) continue;
     if (sameId(s.momentId) !== sameId(step.momentId)) continue;
     const d = day(s.date);
-    if (d && d <= on && d > best) best = d;
+    if (d && d <= on && d > day(best?.date)) best = s;
   }
-  return best || null;
+  return best;
+}
+
+/**
+ * Which film session feeds which piece, where that can be told.
+ *
+ * A piece the client films carries the day of the session it waits on
+ * (Film By). When the nearest session before its step is on exactly
+ * that day, that is the session, and the two are linked. Anything less
+ * certain is left for a person: a piece whose Film By was changed, a
+ * piece some session already feeds, a session taken out of the plan.
+ */
+export function planFilmLinks(
+  steps: readonly PieceStep[],
+  pieces: ReadonlyArray<{ id: string; campaign: readonly string[]; status: string | null; filmBy?: string | null; source?: string | null }>,
+): Array<{ sessionId: string; pieceId: string }> {
+  const fed = new Set<string>();
+  for (const s of steps) for (const id of s.feeds ?? []) fed.add(sameId(id));
+  const out: Array<{ sessionId: string; pieceId: string }> = [];
+  for (const p of pieces) {
+    if (p.source !== 'Client Films' || p.status === 'Skipped' || !p.filmBy) continue;
+    if (fed.has(sameId(p.id))) continue;
+    const step = steps.find((s) => p.campaign.some((id) => sameId(id) === sameId(s.id)));
+    if (!step) continue;
+    const session = filmSessionFor(step, steps);
+    if (!session || day(session.date) !== day(p.filmBy)) continue;
+    out.push({ sessionId: session.id, pieceId: p.id });
+  }
+  return out;
 }
 
 /** Every row one step asks for, whether or not any exist yet. */

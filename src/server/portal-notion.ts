@@ -396,6 +396,7 @@ export async function fetchCalendar(
         clientNotes: readText(p[CALENDAR_FIELDS[20]]),
         // Only when it is: every row from before this field has no key.
         ...(readCheckbox(p[CALENDAR_FIELDS[21]]) ? { pending: true } : {}),
+        ...(readRelation(p[CALENDAR_FIELDS[22]]).length ? { feeds: readRelation(p[CALENDAR_FIELDS[22]]) } : {}),
       },
     });
   }
@@ -540,7 +541,7 @@ export async function fetchOwnedStep(
   pageId: string,
 ): Promise<{
   status: string | null; owner: string | null; date: string | null;
-  asksNotes: boolean; clientNotes: string | null;
+  asksNotes: boolean; clientNotes: string | null; feeds: string[];
 } | null> {
   const page = await fetchPage(token, pageId);
   if (!page || page.object !== 'page' || page.archived) return null;
@@ -561,6 +562,7 @@ export async function fetchOwnedStep(
     date: readDate(p['Date']),
     asksNotes: readCheckbox(p['Ask for Notes']),
     clientNotes: readText(p['Client Notes']),
+    feeds: readRelation(p['Feeds']),
   };
 }
 
@@ -666,7 +668,7 @@ export async function fetchMomentSteps(
   token: string,
   clientPageId: string,
   momentId: string,
-): Promise<Array<{ id: string; status: string | null; date: string | null; dateEnd: string | null }>> {
+): Promise<Array<{ id: string; status: string | null; date: string | null; dateEnd: string | null; feeds: string[] }>> {
   const results = await queryAll(token, CALENDAR_DB, {
     filter: {
       and: [
@@ -677,7 +679,7 @@ export async function fetchMomentSteps(
     },
   });
 
-  const out: Array<{ id: string; status: string | null; date: string | null; dateEnd: string | null }> = [];
+  const out: Array<{ id: string; status: string | null; date: string | null; dateEnd: string | null; feeds: string[] }> = [];
   for (const page of results) {
     if (page.archived) continue;
     const p = page.properties ?? {};
@@ -689,6 +691,7 @@ export async function fetchMomentSteps(
       status: readSelect(p['Status']),
       date: readDate(p['Date']),
       dateEnd: d?.type === 'date' ? (d.date?.end ?? null) : null,
+      feeds: readRelation(p['Feeds']),
     });
   }
   return out;

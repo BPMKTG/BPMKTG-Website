@@ -335,6 +335,8 @@ const NAV = [
     bindSheet, closeSheet, openSheet, sheetField, sheetSubmit,
   } from '../../scripts/portal-sheet';
   import { createTodos, type TodoMomentRef } from '../../scripts/portal-todos';
+  import { feedsBlock } from '../../scripts/portal-card-edit';
+  import { fedPieces } from '../../data/card-edit';
   import { todoSortKey, type PortalTodo } from '../../data/todos';
   import {
     canClientMove,
@@ -1524,6 +1526,13 @@ const NAV = [
       brief.append(el('strong', undefined, 'Brief'), el('span', undefined, it.brief));
       body.appendChild(brief);
     }
+
+    // A film session says what it is filmed for: each piece's name and
+    // when it posts, read from the piece as it stands now.
+    const fed = feedsBlock(fedPieces(it.feeds, CON.items.map((c) => ({
+      id: c.id, title: c.title, postDate: c.postDate ?? null,
+    }))));
+    if (fed) body.appendChild(fed);
 
     if (it.whyItMatters) {
       const why = el('div', 'pt-why');

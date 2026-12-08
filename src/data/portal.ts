@@ -106,6 +106,9 @@ export const CALENDAR_FIELDS = [
   // A step of ours the client added, waiting for us to confirm it.
   // Sent so their calendar can say so.
   'Pending Blueprint',
+  // On a film session, the pieces it is filmed for. Sent as ids, and
+  // only the ids of pieces this client can see.
+  'Feeds',
 ] as const;
 
 export const CALENDAR_NEVER_SEND = ['Notes', 'Offset (days)', 'Is Playbook', 'Hide from Client', 'Master Step ID'] as const;
@@ -1152,6 +1155,9 @@ export interface PortalCalendarItem {
   /** A step of ours the client added by applying a playbook, which we
    *  have not confirmed yet. Present only when true. */
   pending?: boolean;
+  /** On a film session: ids of the pieces it is filmed for. Present
+   *  only when there are some. */
+  feeds?: string[];
   venueCity: string | null;
   ticketLink: string | null;
   /** Who makes it and who posts it, as Notion's Flow select says it.

@@ -152,6 +152,15 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env, params })
       record.type,
     );
     payload.todos = todos;
+    // A film session names the pieces it feeds by id. A client is only
+    // told about the ones already in their own list: a piece we have
+    // hidden is not named to them, even by id.
+    const seen = new Set(content.map((c) => c.id.replace(/-/g, '')));
+    for (const row of payload.calendar) {
+      if (!row.feeds) continue;
+      const mine = row.feeds.filter((id) => seen.has(id.replace(/-/g, '')));
+      if (mine.length) row.feeds = mine; else delete row.feeds;
+    }
     // What we owe a client who posts for themselves. Only a type that
     // has deliveries is sent the list, empty or not, so an artist's
     // payload has no such key.

@@ -23,6 +23,7 @@ import { dropHq, type HqDataEnv } from '../../../../src/server/hq-data';
 import { dropPortalData, portalNotFound } from '../../../../src/server/portal-auth';
 import { isNotionId } from '../../../../src/server/portal-notion';
 import { beginPlaybookWrite } from '../../../../src/server/playbooks';
+import { linkFilmSessions } from '../../../../src/server/card-edit';
 import {
   clientFacts, createPieces, fetchClientCalendar, fetchLinkedPieces, PIECE_WRITE_BUDGET,
 } from '../../../../src/server/pieces';
@@ -73,6 +74,9 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   }
 
   const created = await createPieces(env.NOTION_TOKEN, plan, clientId, PIECE_WRITE_BUDGET);
+  // Every piece is made: link each one the client films to the film
+  // session it waits on, where that is unambiguous.
+  if (created > 0 && created === plan.length) await linkFilmSessions(env.NOTION_TOKEN, clientId, facts.artist);
   await Promise.all([dropHq(env), facts.slug ? dropPortalData(facts.slug) : Promise.resolve()]);
   return hqJson({
     ok: created > 0 || !plan.length,

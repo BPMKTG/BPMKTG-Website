@@ -42,6 +42,7 @@ import { portalNotFound } from '../../../../src/server/portal-auth';
 import { fetchOwnedStep, patchCalendarPage } from '../../../../src/server/portal-notion';
 import { editedBy, stampEdit } from '../../../../src/server/portal-write';
 import { followSteps } from '../../../../src/server/pieces';
+import { followFilmSessions } from '../../../../src/server/card-edit';
 import {
   beginWrite,
   bustDataCache,
@@ -138,6 +139,16 @@ export const onRequestPatch: PagesFunction<WriteEnv> = async ({ request, env, pa
       // time the step moves, and is not a reason to tell the person
       // dragging that their drag failed.
       console.error('portal: a step moved but its pieces did not follow', id, err);
+    }
+    // A film session that moved takes the Film By of the pieces it
+    // feeds with it, so the session and the piece never disagree.
+    if (step.feeds.length) {
+      try {
+        await followFilmSessions(env.NOTION_TOKEN,
+          [{ date: saved.date, feeds: step.feeds }], editedBy(ctx.viewer.role));
+      } catch (err) {
+        console.error('portal: a film session moved but Film By did not follow', id, err);
+      }
     }
   }
 

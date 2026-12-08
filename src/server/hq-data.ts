@@ -141,6 +141,8 @@ export interface HqCalItem {
   /** Why a step moved, usually. This is where the rescheduling
    *  reasons get written, so HQ puts it under the title. */
   notes: string | null;
+  /** On a film session: the Content Pipeline pieces it is filmed for. */
+  feeds: string[];
   /** How to make it: the creative brief copied from the master. */
   brief: string | null;
   /** The step asks the client for a note, and what they wrote. */
@@ -355,6 +357,7 @@ async function readCalendar(token: string, now: Date): Promise<HqCalItem[]> {
       flow: readSelect(p['Flow']),
       tentative,
       notes: readText(p['Notes']),
+      feeds: readRelation(p['Feeds']),
       brief: readText(p['Brief']),
       asksNotes: readCheckbox(p['Ask for Notes']),
       clientNotes: readText(p['Client Notes']),

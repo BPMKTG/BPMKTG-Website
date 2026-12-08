@@ -6748,5 +6748,87 @@ section('Pictures · shown whole or not at all');
   is('todos: the screen never sets HTML', /innerHTML|insertAdjacentHTML|outerHTML/.test(ui), false);
 }
 
+/* ── editing a card from HQ, and what a film session feeds ─────── */
+{
+  const L = await import('../.tmp-portal-lib.mjs');
+  const { readFileSync } = await import('node:fs');
+
+  is('card: a note keeps its lines; a title is one line',
+     [L.cleanCardText('1. one  \r\n2. two\n\n\n\n3. three\n'), L.cleanCardTitle('  A\n title  '), L.cleanCardTitle('  '), L.cleanCardText(7)],
+     ['1. one\n2. two\n\n3. three', 'A title', undefined, undefined]);
+  is('card: an empty note is allowed, and clears it', [L.cleanCardText(''), L.cleanCardText(null)], ['', '']);
+  is('card: a request with one bad field, or none we write, is refused whole',
+     [L.readCardEdit({ notes: 'ok', title: '' }), L.readCardEdit({ status: 'Done' }), L.readCardEdit({ feeds: ['nope'] }), L.readCardEdit({ feeds: 'x' })],
+     [null, null, null, null]);
+  is('card: only what is named is read', L.readCardEdit({ notes: 'a\nb', date: '2026-01-01', status: 'Done' }), { notes: 'a\nb' });
+  is('card: renaming a moment keeps the artist in front and the tentative mark',
+     [L.storedItemTitle('New Name', 'Sean Comma · Old Name', 'Sean Comma'),
+      L.storedItemTitle('New Name', 'Sean Comma · Old (tentative)', 'Sean Comma'),
+      L.storedItemTitle('A step', 'Old step', 'Sean Comma')],
+     ['Sean Comma · New Name', 'Sean Comma · New Name (tentative)', 'A step']);
+  is('card: long text is stored in runs Notion accepts',
+     L.richRuns('x'.repeat(4500)).map((r) => r.text.content.length), [2000, 2000, 500]);
+
+  const card = { id: 'c', kind: 'Step', flow: 'Client film session', rawTitle: 'Film: drop', brief: '', notes: 'old', date: '2026-12-09', feeds: [] };
+  is('card: an edit writes only the properties it names, and never a date or a status',
+     Object.keys(L.cardProperties({ notes: 'new', brief: 'do this' }, card, 'Sean Comma')).sort(), ['Brief', 'Notes']);
+  is('card: notes go to Notes and the brief to Brief',
+     [L.cardProperties({ notes: 'n' }, card, '').Notes, L.cardProperties({ brief: '' }, card, '').Brief],
+     [{ rich_text: [{ text: { content: 'n' } }] }, { rich_text: [] }]);
+  is('card: only a film session can be given pieces to feed',
+     [L.canFeed(card), L.canFeed({ kind: 'Step', flow: 'Client task' }), L.canFeed({ kind: 'Moment', flow: null })], [true, false, false]);
+
+  is('feeds: the line names the piece and when it posts',
+     [L.fedLine({ title: 'Sound design breakdown', postDate: '2026-12-15' }), L.fedLine({ title: 'X', postDate: null })],
+     ['Sound design breakdown · posts Dec 15', 'X · no post date yet']);
+  is('feeds: a piece this screen cannot see is left out, not shown blank',
+     L.fedPieces(['a-1', 'zz'], [{ id: 'a1', title: 'A', postDate: null }]).map((p) => p.title), ['A']);
+  is('feeds: what was added and what was removed', L.feedsDiff(['a', 'b'], ['b', 'c']), { added: ['c'], removed: ['a'] });
+
+  // Which session feeds which piece, where it can be told.
+  const st = (o) => ({ id: 's', title: 't', playbook: null, phase: null, flow: 'Client films → Blueprint edits + posts', status: 'Not Started',
+    date: '2026-12-15', momentId: 'm1', priority: null, defaultMedia: null, pieces: null, feeds: [], ...o });
+  const steps = [st({ id: 'film1', flow: 'Client film session', date: '2026-12-02' }), st({ id: 'film2', flow: 'Client film session', date: '2026-12-09' }),
+    st({ id: 'post1', date: '2026-12-15' }), st({ id: 'post2', date: '2026-12-05' }), st({ id: 'other', momentId: 'm2', date: '2026-12-20' })];
+  const pc = (o) => ({ id: 'p', campaign: ['post1'], status: 'Planned', filmBy: '2026-12-09', source: 'Client Films', ...o });
+  is('feeds: a piece is linked to the nearest session before it, when its Film By is that session’s day',
+     L.planFilmLinks(steps, [pc({ id: 'p1' }), pc({ id: 'p2', campaign: ['post2'], filmBy: '2026-12-02' })]),
+     [{ sessionId: 'film2', pieceId: 'p1' }, { sessionId: 'film1', pieceId: 'p2' }]);
+  is('feeds: not when its Film By was changed, it is skipped, it is not filmed by the client, or no session is in its moment',
+     L.planFilmLinks(steps, [pc({ filmBy: '2026-12-08' }), pc({ status: 'Skipped' }), pc({ source: 'Show Media' }), pc({ campaign: ['other'] })]), []);
+  is('feeds: a piece some session already feeds is left as it is',
+     L.planFilmLinks([{ ...steps[0], feeds: ['p-1'] }, ...steps.slice(1)], [pc({ id: 'p1' })]), []);
+
+  // Whose card, and whose piece: asked of Notion, never of the request.
+  const SEAN = '3f7c8be8-be72-8123-a420-fb9aef6bc0e9';
+  const OTHER = '41cc8be8-be72-818d-826c-d0b2299aedc5';
+  const CAL = 'cb355a1b-fc2b-4550-86f2-f572b4a5040f', CON = '086468af-a36c-414a-9dd0-e13fca387a42';
+  const page = (db, props = {}, o = {}) => ({ object: 'page', id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', archived: false,
+    parent: { type: 'database_id', database_id: db },
+    properties: { Client: { type: 'relation', relation: [{ id: SEAN }] }, ...props }, ...o });
+  const realFetch = globalThis.fetch;
+  const serve = (p) => { globalThis.fetch = async () => new Response(JSON.stringify(p), { status: 200 }); };
+  try {
+    serve(page(CAL, { Item: { type: 'title', title: [{ plain_text: 'Film: drop' }] }, Kind: { type: 'select', select: { name: 'Step' } },
+      Notes: { type: 'rich_text', rich_text: [{ plain_text: 'a\nb' }] } }));
+    is('card: found for its own client, with its notes whole; not for another',
+       [(await L.fetchOwnedCard('t', SEAN, 'x'))?.notes, await L.fetchOwnedCard('t', OTHER, 'x')], ['a\nb', null]);
+    serve(page(CAL, { 'Is Playbook': { type: 'checkbox', checkbox: true } }));
+    is('card: a playbook’s master row is never editable from here', await L.fetchOwnedCard('t', SEAN, 'x'), null);
+    serve(page(CON));
+    is('card: a Content Pipeline row is not a calendar card; it is a piece, for its own client only',
+       [await L.fetchOwnedCard('t', SEAN, 'x'), await L.isClientPiece('t', SEAN, 'x'), await L.isClientPiece('t', OTHER, 'x')], [null, true, false]);
+    serve(page(CAL));
+    is('card: a calendar row is not a piece', await L.isClientPiece('t', SEAN, 'x'), false);
+  } finally { globalThis.fetch = realFetch; }
+
+  const route = readFileSync(new URL('../functions/portal/[slug]/card/[id].ts', import.meta.url), 'utf8');
+  is('card: the endpoint turns away anyone who is not Blueprint before it reads the request',
+     route.indexOf("ctx.viewer.role !== 'admin'") > 0 && route.indexOf("ctx.viewer.role !== 'admin'") < route.indexOf('readCardEdit(ctx.body)'), true);
+  const ui = readFileSync(new URL('../src/scripts/portal-card-edit.ts', import.meta.url), 'utf8');
+  is('card: the screen never sets HTML', /innerHTML|insertAdjacentHTML|outerHTML/.test(ui), false);
+  is('card: Notes is still never sent to a client', L.CALENDAR_NEVER_SEND.includes('Notes') && !L.CALENDAR_FIELDS.includes('Notes'), true);
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

@@ -46,6 +46,7 @@ import {
 } from '../../../../../src/server/portal-move';
 import { editedBy, stampEdit } from '../../../../../src/server/portal-write';
 import { followSteps } from '../../../../../src/server/pieces';
+import { followFilmSessions } from '../../../../../src/server/card-edit';
 import { movesWithMoment } from '../../../../../src/data/portal';
 import {
   beginWrite,
@@ -164,8 +165,17 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env, params 
     if (!writes.length) return { moved: 0, left: 0 };
     if (budget <= 0) return { moved: 0, left: 1 };
     try {
-      return await followSteps(env.NOTION_TOKEN, ctx.record.pageId,
+      const out = await followSteps(env.NOTION_TOKEN, ctx.record.pageId,
         writes.map((w) => ({ id: w.id, date: w.to })), editedBy(role), budget);
+      // Film sessions among them take their pieces' Film By along.
+      const sessions = writes
+        .map((w) => ({ date: w.to, feeds: steps.find((s) => s.id === w.id)?.feeds ?? [] }))
+        .filter((s) => s.feeds.length);
+      if (sessions.length) {
+        await followFilmSessions(env.NOTION_TOKEN, sessions, editedBy(role),
+          Math.max(0, budget - out.moved));
+      }
+      return out;
     } catch (err) {
       console.error('portal: a campaign moved but its pieces did not follow', id, err);
       return { moved: 0, left: 0 };

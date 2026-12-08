@@ -25,6 +25,7 @@ import {
 } from '../data/playbook-apply';
 import { effectivePlaybook, isRetiredPlaybook, mastersForType } from '../data/playbooks';
 import { isDeliveryPage, newDeliveryProperties } from './deliveries';
+import { linkFilmSessions } from './card-edit';
 import {
   archiveRow, createPiece, fetchClientCalendar, fetchLinkedPieces, patchRow, shapeStep, PIECE_WRITE_BUDGET,
 } from './pieces';
@@ -336,6 +337,13 @@ export async function runApply(
         piecesCreated++;
       }
     }
+  }
+
+  // Everything this run owed is written: link each piece the client
+  // films to the film session it waits on. Skipped while a run is
+  // still part way, so the link is made once, from the whole plan.
+  if (!stopped && created === plan.rows.length && piecesCreated > 0 && piecesCreated >= pieceCount) {
+    await linkFilmSessions(token, client.pageId, client.artist);
   }
 
   return { status: 200, body: {

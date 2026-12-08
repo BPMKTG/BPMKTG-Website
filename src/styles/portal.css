@@ -4571,3 +4571,56 @@ div.pt-pb-step-editing { border: 1px solid var(--pt-line); border-radius: var(--
 
 /* In HQ the list sits in a card with no list of its own to borrow from. */
 .hq-todos { list-style: none; margin: 0; padding: 0; }
+
+
+/* ══════════════════════════════════════════════════════════════
+   TEXT ON A CARD THAT OPENS WHERE IT STANDS
+   HQ's card panel: a title, a brief and a note, each one click from
+   being edited. And the "Feeds" line a film session carries.
+   ══════════════════════════════════════════════════════════════ */
+
+.pt-edit, .pt-feeds { margin-top: var(--pt-4); }
+.pt-edit-label {
+  margin: 0 0 var(--pt-1); font-size: .68rem; font-weight: 800;
+  letter-spacing: .08em; text-transform: uppercase; color: var(--pt-muted);
+}
+.pt-edit-read {
+  display: flex; align-items: flex-start; gap: var(--pt-2);
+  width: 100%; padding: var(--pt-2) var(--pt-3); margin: 0;
+  background: transparent; border: 1px solid transparent; border-radius: var(--pt-r-sm);
+  font: inherit; color: var(--pt-ink); text-align: left; cursor: text;
+  transition: background var(--pt-t), border-color var(--pt-t);
+}
+.pt-edit-read:hover, .pt-edit-read:focus-visible {
+  background: var(--pt-tint-soft); border-color: var(--pt-line-soft);
+}
+.pt-edit-text {
+  flex: 1; min-width: 0; font-size: .9rem; line-height: 1.5;
+  white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.pt-edit-pen { flex: none; color: var(--pt-dim); opacity: 0; transition: opacity var(--pt-t); }
+.pt-edit-read:hover .pt-edit-pen, .pt-edit-read:focus-visible .pt-edit-pen { opacity: 1; }
+.pt-edit-pen svg, .pt-edit-empty svg { width: 14px; height: 14px; }
+.pt-edit-empty {
+  align-items: center; cursor: pointer;
+  font-size: .84rem; font-weight: 600; color: var(--pt-muted);
+  border: 1px dashed var(--pt-line);
+}
+.pt-edit-slot .pt-input { width: 100%; font-size: .9rem; line-height: 1.5; }
+.pt-edit-bar { display: flex; gap: var(--pt-2); margin-top: var(--pt-2); }
+@media (max-width: 900px) { .pt-edit-slot .pt-input { font-size: 16px; } }
+
+.pt-feeds-list { list-style: none; margin: 0 0 var(--pt-2); padding: 0; }
+.pt-feeds-list li {
+  padding: var(--pt-1) var(--pt-3); font-size: .9rem; line-height: 1.5; color: var(--pt-ink);
+  overflow-wrap: anywhere;
+}
+.pt-feeds-pick { display: flex; flex-direction: column; gap: 2px; margin-top: var(--pt-3); max-height: 50vh; overflow: auto; }
+.pt-feeds-opt {
+  display: flex; align-items: flex-start; gap: var(--pt-3);
+  padding: var(--pt-2) var(--pt-3); border-radius: var(--pt-r-sm); cursor: pointer;
+}
+.pt-feeds-opt:hover { background: var(--pt-tint-soft); }
+.pt-feeds-opt input { margin-top: 3px; flex: none; }
+.pt-feeds-opt-text { display: flex; flex-direction: column; min-width: 0; font-size: .88rem; color: var(--pt-ink); }
+.pt-feeds-opt-sub { font-size: .74rem; color: var(--pt-muted); }

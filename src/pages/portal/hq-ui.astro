@@ -69,6 +69,9 @@ const NAV = [
       <symbol id="pt-i-playbook" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
         <path d="M6 4h11a2 2 0 0 1 2 2v14H8a2 2 0 0 1-2-2V4z"/><path d="M6 18a2 2 0 0 1 2-2h11"/><path d="M10 8h5M10 11.5h5"/>
       </symbol>
+      <symbol id="pt-i-edit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+      </symbol>
       <symbol id="pt-i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
         <path d="M12 5v14M5 12h14"/>
       </symbol>
@@ -272,6 +275,10 @@ const NAV = [
   import { momentVaultBlock, mountVault, mountVaultOverview, syncVaultsOnOpen, type VaultMount } from '../../scripts/portal-vault';
   import { clear, el, icon, q, qq, show } from '../../scripts/portal-dom';
   import { createTodos, type Todos } from '../../scripts/portal-todos';
+  import { editableText, feedsBlock } from '../../scripts/portal-card-edit';
+  import {
+    CARD_TEXT_MAX, CARD_TITLE_MAX, FILM_SESSION, fedLine, fedPieces, storedItemTitle,
+  } from '../../data/card-edit';
 
   const VIEWS = ['today', 'clients', 'calendar', 'content', 'vault', 'playbooks', 'pipeline', 'reports'] as const;
   type View = typeof VIEWS[number];
@@ -1185,6 +1192,7 @@ const NAV = [
         owner: r.owner,
         flow: r.flow,
         notes: r.notes,
+        feeds: r.feeds ?? [],
         brief: r.brief ?? null,
         asksNotes: !!r.asksNotes,
         clientNotes: r.clientNotes ?? null,
@@ -1597,12 +1605,25 @@ const NAV = [
     }
     body.appendChild(list);
 
-    const brief = String((it as any).brief ?? '').trim();
-    if (brief) {
-      const box = el('div', 'pt-brief');
-      box.dataset.brief = '1';
-      box.append(el('h3', undefined, 'Brief'), el('p', undefined, brief));
-      body.appendChild(box);
+    // Ours to word, from here: the title, what the client reads, and
+    // what only we read. Each opens where it stands.
+    const row = it as PortalCalendarItem & { notes?: string | null; feeds?: string[] };
+    body.appendChild(editableText({
+      label: 'Title', value: it.title, addLabel: 'Add a title', required: true,
+      maxLength: CARD_TITLE_MAX,
+      save: (v) => { void saveCalText(it, { title: v }); },
+    }));
+    body.appendChild(editableText({
+      label: 'Brief (client sees this)', value: String(row.brief ?? '').trim(), addLabel: 'Add a brief',
+      lines: 5, maxLength: CARD_TEXT_MAX, placeholder: 'What to do, the way you would say it to them',
+      save: (v) => { void saveCalText(it, { brief: v }); },
+    }));
+
+    // A film session and the pieces it is filmed for: each piece's
+    // name and post date, read live, so no note has to carry a date.
+    if (it.kind === 'Step' && flowOf(it as any) === FILM_SESSION && who) {
+      const block = feedsBlock(fedPieces(row.feeds, calCards()), () => chooseFeeds(it, who.slug));
+      if (block) body.appendChild(block);
     }
 
     // What the client wrote on a step that asks for it. Shown whole
@@ -1618,12 +1639,11 @@ const NAV = [
       body.appendChild(box);
     }
 
-    const note = oneLine((it as any).notes);
-    if (note) {
-      const box = el('div', 'hq-drawer-note');
-      box.append(el('h3', undefined, 'Notes'), el('p', undefined, note));
-      body.appendChild(box);
-    }
+    body.appendChild(editableText({
+      label: 'Notes (internal)', value: String(row.notes ?? '').trim(), addLabel: 'Add notes',
+      lines: 5, maxLength: CARD_TEXT_MAX, placeholder: 'Only Blueprint sees this',
+      save: (v) => { void saveCalText(it, { notes: v }); },
+    }));
 
     // A moment's own photos and clips: what the Vault has linked to
     // it, and its gaps strip.
@@ -1651,6 +1671,137 @@ const NAV = [
       q<HTMLElement>('[data-drawer-close]')?.focus();
     });
     document.addEventListener('keydown', onCalDrawerKey);
+  }
+
+  /* ── editing a card's words ───────────────────────────────────── */
+
+  /** What we have just written to a calendar row and are still waiting
+   *  for a refresh to agree with. Notion answers a page write before a
+   *  database query shows it, so a refresh straight after a save can
+   *  come back with the old words. */
+  const CAL_PENDING = new Map<string, { at: number; want: Record<string, unknown> }>();
+
+  function overlayCalPending(payload: any): void {
+    if (!CAL_PENDING.size) return;
+    const now = Date.now();
+    for (const [id, p] of CAL_PENDING) {
+      if (now - p.at > PENDING_MS) { CAL_PENDING.delete(id); continue; }
+      const r = (payload?.calendar ?? []).find((x: any) => x.id === id);
+      if (!r) continue;
+      if (Object.keys(p.want).every((k) => sameValue(r[k], p.want[k]))) { CAL_PENDING.delete(id); continue; }
+      Object.assign(r, p.want);
+    }
+  }
+
+  const hqRow = (id: string): HqCalItem | undefined =>
+    ((HQ?.calendar ?? []) as HqCalItem[]).find((r) => r.id === id);
+
+  /**
+   * Save a card's title, Brief, Notes or the pieces it feeds.
+   *
+   * The panel already shows the new words. This puts them on the row
+   * HQ is holding, writes them, and puts the old ones back with a
+   * message if the write did not land.
+   */
+  async function saveCalText(
+    it: PortalCalendarItem,
+    edit: { title?: string; brief?: string; notes?: string; feeds?: string[] },
+  ): Promise<void> {
+    const slug = rowClientSlug(it);
+    const r = hqRow(it.id);
+    if (!slug || !r) return;
+    const row = it as any;
+    const artist = calClientBySlug().get(slug)?.artist ?? '';
+    const before = { title: it.title, raw: r.title, brief: r.brief, notes: r.notes, feeds: r.feeds };
+
+    const want: Record<string, unknown> = {};
+    if (edit.title !== undefined) { want.title = storedItemTitle(edit.title, r.title ?? '', artist); it.title = edit.title; }
+    if (edit.brief !== undefined) { want.brief = edit.brief || null; row.brief = edit.brief || null; }
+    if (edit.notes !== undefined) { want.notes = edit.notes || null; row.notes = edit.notes || null; }
+    if (edit.feeds !== undefined) { want.feeds = edit.feeds; row.feeds = edit.feeds; }
+    Object.assign(r, want);
+    CAL_PENDING.set(it.id, { at: Date.now(), want: { ...(CAL_PENDING.get(it.id)?.want ?? {}), ...want } });
+
+    const redraw = () => {
+      if (HQCAL) { HQCAL.setRows(calRows()); HQCAL.sync(); if (currentView() === 'calendar') HQCAL.draw(); }
+      const head = q('[data-drawer-title]');
+      const open = q('[data-drawer]');
+      if (open && !open.hidden && head) {
+        const now = calRows().find((x) => x.id === it.id);
+        if (now && (edit.title !== undefined || edit.feeds !== undefined)) openCalDrawer(now);
+      }
+    };
+    redraw();
+
+    const ok = await patch(`/portal/${encodeURIComponent(slug)}/card/${encodeURIComponent(it.id)}`, edit);
+    if (ok) {
+      // A piece newly fed by this session is filmed on its day.
+      if (edit.feeds !== undefined && r.date) {
+        for (const c of (HQ?.content ?? []) as HqContentItem[]) {
+          if (edit.feeds.includes(c.id) && !(before.feeds ?? []).includes(c.id)) c.filmBy = r.date;
+        }
+      }
+      toast('Saved');
+      return;
+    }
+    CAL_PENDING.delete(it.id);
+    r.title = before.raw; r.brief = before.brief; r.notes = before.notes; r.feeds = before.feeds;
+    it.title = before.title; row.brief = before.brief; row.notes = before.notes; row.feeds = before.feeds;
+    if (HQCAL) { HQCAL.setRows(calRows()); HQCAL.sync(); if (currentView() === 'calendar') HQCAL.draw(); }
+    const back = calRows().find((x) => x.id === it.id);
+    const open = q('[data-drawer]');
+    if (back && open && !open.hidden) openCalDrawer(back);
+    toast('That did not save, so the old text is back. Check your connection and try again.', true);
+  }
+
+  /** Pick the pieces a film session is filmed for: this client's
+   *  pieces, the ones in the same campaign first. */
+  function chooseFeeds(it: PortalCalendarItem, slug: string): void {
+    const have = new Set(((it as any).feeds ?? []) as string[]);
+    const idx = hqMomentIdx();
+    const mine = calCards()
+      .filter((c) => (c as any).clientSlug === slug && c.status !== 'Skipped')
+      .map((c) => ({ c, near: !!it.moment && cardMoment(c, idx)?.id === it.moment.id }))
+      .filter((x) => x.near || have.has(x.c.id) || (x.c.postDate ?? '') >= (it.date ?? ''))
+      .sort((a, b) => Number(b.near) - Number(a.near)
+        || (a.c.postDate ?? '9999').localeCompare(b.c.postDate ?? '9999'));
+
+    openSheet('What this session feeds', (form, close) => {
+      if (!mine.length) {
+        form.appendChild(el('p', 'pt-sheet-note', 'There are no pieces for this client to choose from yet.'));
+        return;
+      }
+      form.appendChild(el('p', 'pt-sheet-note',
+        'Tick each piece this session is filmed for. Its Film by date will follow this session.'));
+      const list = el('div', 'pt-feeds-pick');
+      const boxes: HTMLInputElement[] = [];
+      for (const { c, near } of mine) {
+        const label = el('label', 'pt-feeds-opt');
+        const box = el('input') as HTMLInputElement;
+        box.type = 'checkbox';
+        box.value = c.id;
+        box.checked = have.has(c.id);
+        boxes.push(box);
+        const text = el('span', 'pt-feeds-opt-text');
+        text.appendChild(el('span', undefined, fedLine({ title: c.title, postDate: c.postDate ?? null })));
+        if (near && it.moment) text.appendChild(el('span', 'pt-feeds-opt-sub', it.moment.title));
+        label.append(box, text);
+        list.appendChild(label);
+      }
+      form.appendChild(list);
+      const foot = el('div', 'pt-sheet-foot');
+      const save = el('button', 'pt-btn pt-btn-primary', 'Save') as HTMLButtonElement;
+      save.type = 'submit';
+      foot.appendChild(save);
+      form.appendChild(foot);
+      form.addEventListener('submit', (ev) => {
+        ev.preventDefault();
+        const next = boxes.filter((b) => b.checked).map((b) => b.value);
+        close();
+        const same = next.length === have.size && next.every((id) => have.has(id));
+        if (!same) void saveCalText(it, { feeds: next });
+      });
+    });
   }
 
   function closeCalDrawer() {
@@ -1746,6 +1897,7 @@ const NAV = [
       const next = await res.json();
       if (!next?.clients) return false;
       applyPending(next);
+      overlayCalPending(next);
       HQ = next;
       if (HQCAL) {
         HQCAL.setRows(calRows());
