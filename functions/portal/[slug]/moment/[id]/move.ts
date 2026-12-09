@@ -31,6 +31,7 @@ import {
   fetchMomentSteps,
   fetchOwnedMoment,
   patchCalendarPage,
+  whyRefused,
 } from '../../../../../src/server/portal-notion';
 import {
   dateProperty,
@@ -52,6 +53,7 @@ import {
   beginWrite,
   bustDataCache,
   overLimit,
+  refuse,
   writeOk,
   type WriteEnv,
 } from '../../../../../src/server/portal-write-shared';
@@ -150,8 +152,11 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env, params 
   // Both the moment and its steps are read again on every call,
   // including an undo, so nothing is ever written to a page without a
   // fresh answer from Notion about who owns it.
-  const moment = await fetchOwnedMoment(env.NOTION_TOKEN, ctx.record.pageId, id);
-  if (!moment) return portalNotFound();
+  const moment = await fetchOwnedMoment(env.NOTION_TOKEN, ctx.record.pageId, id, { admin: ctx.viewer.role === 'admin' });
+  if (!moment) {
+    return ctx.viewer.role === 'admin'
+      ? refuse('admin', await whyRefused(env.NOTION_TOKEN, ctx.record.pageId, id)) : portalNotFound();
+  }
   const steps = await fetchMomentSteps(env.NOTION_TOKEN, ctx.record.pageId, id);
 
   /** Put the Planned pieces of these just-written steps on the day

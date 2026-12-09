@@ -14,6 +14,7 @@ import {
   fetchOwnedContent,
   syncStepFromCard,
   updateContentPage,
+  whyRefused,
 } from '../../../../src/server/portal-notion';
 import { buildContentProperties, editedBy, stampEdit } from '../../../../src/server/portal-write';
 import { skipStepsOfPiece } from '../../../../src/server/pieces';
@@ -24,6 +25,7 @@ import { logPostedUses } from '../../../../src/server/vault-sync';
 import {
   beginWrite,
   bustDataCache,
+  refuse,
   writeOk,
   type WriteEnv,
 } from '../../../../src/server/portal-write-shared';
@@ -45,8 +47,13 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env, params,
   // write never asks. Narrowed rather than assumed.
   if (!ctx.schema) return portalNotFound();
 
-  const owned = await fetchOwnedContent(env.NOTION_TOKEN, ctx.record.pageId, id);
-  if (!owned) return portalNotFound();
+  const role = ctx.viewer.role;
+  // A card we are holding back from the client is still ours to change.
+  const owned = await fetchOwnedContent(env.NOTION_TOKEN, ctx.record.pageId, id, { admin: role === 'admin' });
+  if (!owned) {
+    return role === 'admin'
+      ? refuse(role, await whyRefused(env.NOTION_TOKEN, ctx.record.pageId, id)) : portalNotFound();
+  }
 
   const { properties, rejected } = buildContentProperties(ctx.body, {
     schema: ctx.schema,
@@ -76,7 +83,7 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env, params,
   }
 
   const item = await updateContentPage(env.NOTION_TOKEN, id, stampEdit(properties, ctx.viewer.role));
-  if (!item) return portalNotFound();
+  if (!item) return refuse(role, 'Notion did not accept the change. Nothing was written. Try again in a moment.', 502);
   // The answer replaces the card on the page, so it carries the
   // card's slides the same as the first load did.
   await attachSlides(env.REPORTS_BUCKET, [item], () => ctx.slug, { admin: ctx.viewer.role === 'admin' });

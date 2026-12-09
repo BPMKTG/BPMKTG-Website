@@ -533,6 +533,29 @@ export async function fetchPortalRecords(token: string): Promise<ClientRecord[]>
 /* ── one step, for the client's tick box ───────────────────────── */
 
 /**
+ * Who is asking for a row. Hide from Client decides what a client
+ * sees and nothing else: one of us is never refused a row for it.
+ * Every other refusal (another client's row, an archived one, a
+ * playbook template) holds for everyone.
+ */
+export interface OwnedBy { admin?: boolean }
+
+/**
+ * Why a row was refused, in words, for one of us. Never sent to a
+ * client: to them every refusal is the same 404.
+ */
+export async function whyRefused(token: string, clientPageId: string, pageId: string): Promise<string> {
+  const page = await fetchPage(token, pageId);
+  if (!page || page.object !== 'page') return 'Notion did not return that row. It may have been deleted, or Notion did not answer.';
+  if (page.archived || page.in_trash) return 'That row is in the trash in Notion.';
+  const p = page.properties ?? {};
+  const owners = readRelation(p['Client']).map((id) => id.replace(/-/g, ''));
+  if (!owners.includes(clientPageId.replace(/-/g, ''))) return 'That row is linked to a different client in Notion.';
+  if (readCheckbox(p['Is Playbook'])) return 'That row is a playbook template, not a step on a calendar.';
+  return 'That kind of row cannot be changed from here.';
+}
+
+/**
  * The one Campaign Calendar step with this id that this client owns.
  *
  * Returns null for a row that does not exist, belongs to someone else,
@@ -547,6 +570,7 @@ export async function fetchOwnedStep(
   token: string,
   clientPageId: string,
   pageId: string,
+  who: OwnedBy = {},
 ): Promise<{
   status: string | null; owner: string | null; date: string | null;
   asksNotes: boolean; clientNotes: string | null; feeds: string[];
@@ -560,7 +584,7 @@ export async function fetchOwnedStep(
     console.error('portal: step write aimed at another client', pageId);
     return null;
   }
-  if (readCheckbox(p['Hide from Client'])) return null;
+  if (!who.admin && readCheckbox(p['Hide from Client'])) return null;
   if (readCheckbox(p['Is Playbook'])) return null;
   if (readSelect(p['Kind']) === 'Moment') return null;
 
@@ -610,7 +634,9 @@ export async function syncStepFromCard(
   const want = posted ? 'Done' : 'Not Started';
   const touched: string[] = [];
   for (const id of campaign) {
-    const step = await fetchOwnedStep(token, clientPageId, id);
+    // One of us posting a piece ticks its step whether or not the
+    // client can see that step.
+    const step = await fetchOwnedStep(token, clientPageId, id, { admin: by === 'Blueprint' });
     if (!step) continue;
     if (step.status === want) continue;
     if (step.status === 'Skipped' || step.status === 'Moved') continue;
@@ -637,6 +663,7 @@ export async function fetchOwnedMoment(
   token: string,
   clientPageId: string,
   pageId: string,
+  who: OwnedBy = {},
 ): Promise<{ title: string; date: string | null; dateEnd: string | null } | null> {
   const page = await fetchPage(token, pageId);
   if (!page || page.object !== 'page' || page.archived) return null;
@@ -647,7 +674,7 @@ export async function fetchOwnedMoment(
     console.error('portal: moment move aimed at another client', pageId);
     return null;
   }
-  if (readCheckbox(p['Hide from Client'])) return null;
+  if (!who.admin && readCheckbox(p['Hide from Client'])) return null;
   if (readCheckbox(p['Is Playbook'])) return null;
   if (readSelect(p['Kind']) !== 'Moment') return null;
 
@@ -1027,6 +1054,7 @@ export async function fetchOwnedContent(
   token: string,
   clientPageId: string,
   pageId: string,
+  who: OwnedBy = {},
 ): Promise<{ page: any; item: PortalContentItem } | null> {
   const page = await fetchPage(token, pageId);
   if (!page || page.object !== 'page' || page.archived) return null;
@@ -1037,7 +1065,7 @@ export async function fetchOwnedContent(
     console.error('portal: content write aimed at another client', pageId);
     return null;
   }
-  if (readCheckbox(p['Hide from Client'])) return null;
+  if (!who.admin && readCheckbox(p['Hide from Client'])) return null;
   // A delivery is ours from start to finish and is changed from HQ's
   // own endpoint. Through this one a client could "approve" it.
   if (isDeliveryRow(page)) return null;

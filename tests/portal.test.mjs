@@ -7053,5 +7053,28 @@ section('Pictures · shown whole or not at all');
   is('sync: nothing in it sends a notification', /from '[^']*push'|notifyAdmins|notifyProgress|sendPush/.test(route + readFileSync(new URL('../src/server/playbook-sync.ts', import.meta.url), 'utf8')), false);
 }
 
+/* ── hidden rows are ours to change ────────────────────────────── */
+{
+  const { readFileSync } = await import('node:fs');
+  const read = (f) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
+  const notion = read('src/server/portal-notion.ts');
+  is('hidden: Hide from Client refuses a client and never one of us, in all three row checks',
+     [notion.split("if (!who.admin && readCheckbox(p['Hide from Client'])) return null;").length - 1,
+      /^\s*if \(readCheckbox\(p\['Hide from Client'\]\)\) return null;/m.test(notion)], [3, false]);
+  const step = read('functions/portal/[slug]/step/[id].ts');
+  const content = read('functions/portal/[slug]/content/[id].ts');
+  const move = read('functions/portal/[slug]/moment/[id]/move.ts');
+  is('hidden: each write says who is asking, from the signed session and nothing else',
+     [step, content, move].map((f) => /fetchOwned(Step|Content|Moment)\([^)]*\{ admin: (role|ctx\.viewer\.role) === 'admin' \}\)/.test(f)), [true, true, true]);
+  const shared = read('src/server/portal-write-shared.ts');
+  is('refusal: a client is told nothing; one of us is told why',
+     /export function refuse\([^)]*\): Response \{\s*if \(role !== 'admin'\) return portalNotFound\(\);/.test(shared), true);
+  is('refusal: the reason is only worked out for one of us',
+     [step, content, move].map((f) => /=== 'admin'\s*\?\s*refuse\([^;]*whyRefused/.test(f)), [true, true, true]);
+  const ui = read('src/pages/portal/hq-ui.astro');
+  is('failure: HQ Today and the calendar say why a save failed',
+     [ui.split('whySaveFailed()}').length - 1 >= 6, ui.includes("row is unchanged.`") && !ui.includes("That did not save. ${r.clientName}")], [true, true]);
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

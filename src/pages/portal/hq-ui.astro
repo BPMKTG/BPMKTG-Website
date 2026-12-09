@@ -823,7 +823,7 @@ const NAV = [
         off.disabled = true;
         const ok = await patch(`/portal/hq/client/${c.pageId}`, { brandBriefUrl: null });
         off.disabled = false;
-        if (!ok) { toast('That did not save.', true); return; }
+        if (!ok) { toast(`That did not save: ${whySaveFailed()}`, true); return; }
         c.brandBriefPdf = null;
         // Said plainly: the bytes outlive the pointer, and somebody
         // will want to know that before they go looking for them.
@@ -1463,7 +1463,7 @@ const NAV = [
       it.status = before;
       hqCal().sync();
       if (currentView() === 'calendar') hqCal().draw();
-      toast('That did not save. Check your connection and try again.', true);
+      toast(`That did not save: ${whySaveFailed()}`, true);
       return;
     }
     toast(status === 'Done' ? 'Ticked off' : 'Back on the list');
@@ -1554,7 +1554,7 @@ const NAV = [
       if (currentView() === 'calendar') hqCal().draw();
       redrawBoard();
       refillCardDrawer();
-      toast('That did not save. Check your connection and try again.', true);
+      toast(`That did not save: ${whySaveFailed()}`, true);
       return false;
     }
     void refreshCalendar();
@@ -1795,7 +1795,7 @@ const NAV = [
     const back = calRows().find((x) => x.id === it.id);
     const open = q('[data-drawer]');
     if (back && open && !open.hidden) openCalDrawer(back);
-    toast('That did not save, so the old text is back. Check your connection and try again.', true);
+    toast(`That did not save, so the old text is back: ${whySaveFailed()}`, true);
   }
 
   /* ── a step added by hand ─────────────────────────────────────── */
@@ -2958,7 +2958,7 @@ const NAV = [
       form.classList.add('is-busy');
       const ok = await patch(`/portal/hq/client/${c.pageId}`, body);
       form.classList.remove('is-busy');
-      if (!ok) { toast('That did not save.', true); return; }
+      if (!ok) { toast(`That did not save: ${whySaveFailed()}`, true); return; }
 
       if ('nextAction' in body) c.nextAction = (body.nextAction as string | null);
       if ('nextActionDate' in body) c.nextActionDate = (body.nextActionDate as string | null);
@@ -4178,7 +4178,13 @@ const NAV = [
 
   /* ── the writes ──────────────────────────────────────────────── */
 
+  /** Why the last write failed, in words. Read straight after a
+   *  failed patch(): every failure message says its cause. */
+  let LAST_WHY = '';
+  const whySaveFailed = () => LAST_WHY || 'The server did not say why.';
+
   async function patch(url: string, body: unknown): Promise<boolean> {
+    LAST_WHY = '';
     try {
       const res = await fetch(url, {
         method: 'PATCH',
@@ -4186,8 +4192,18 @@ const NAV = [
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       });
-      return res.ok;
+      if (res.ok) return true;
+      let said = '';
+      try { said = String((await res.json())?.message ?? '').trim(); } catch { /* no body */ }
+      LAST_WHY = said
+        || (res.status === 401 || res.status === 403 ? 'Your HQ session has ended. Reload and sign in again.'
+          : res.status === 404 ? 'The server could not find that row for this client.'
+          : res.status === 429 ? 'Too many changes at once. Wait a minute and try again.'
+          : res.status >= 500 ? `The server or Notion failed (error ${res.status}). Try again in a moment.`
+          : `The server refused it (error ${res.status}).`);
+      return false;
     } catch {
+      LAST_WHY = 'No connection to the server. Check your internet and try again.';
       return false;
     }
   }
@@ -4222,7 +4238,7 @@ const NAV = [
     delete row.dataset.busy;
 
     if (!ok) {
-      toast(`That did not save. ${r.clientName}'s row is unchanged.`, true);
+      toast(`That did not save: ${whySaveFailed()} ${r.clientName}'s row is unchanged.`, true);
       return;
     }
 
@@ -4242,7 +4258,7 @@ const NAV = [
     delete row.dataset.busy;
 
     if (!ok) {
-      toast(`That did not save. ${r.clientName}'s row is unchanged.`, true);
+      toast(`That did not save: ${whySaveFailed()} ${r.clientName}'s row is unchanged.`, true);
       return;
     }
 

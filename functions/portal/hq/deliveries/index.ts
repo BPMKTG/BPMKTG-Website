@@ -62,7 +62,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   // moments. An id from another client, or a step, is refused rather
   // than quietly linked.
   if (cleaned.value.momentId
-      && !(await fetchOwnedMoment(env.NOTION_TOKEN, client.pageId, cleaned.value.momentId))) {
+      && !(await fetchOwnedMoment(env.NOTION_TOKEN, client.pageId, cleaned.value.momentId, { admin: true }))) {
     return hqJson({ ok: false, error: 'invalid', rejected: ['momentId'] }, 400);
   }
 

@@ -172,3 +172,13 @@ export function writeOk(body: unknown, status = 200): Response {
     },
   });
 }
+
+/**
+ * A refusal. A client gets the same bare 404 as for anything else, so
+ * nothing can be learned by probing. One of us gets the reason, in
+ * words the screen can show as they are.
+ */
+export function refuse(role: 'client' | 'admin', message: string, status = 404): Response {
+  if (role !== 'admin') return portalNotFound();
+  return writeOk({ ok: false, error: 'refused', message }, status);
+}

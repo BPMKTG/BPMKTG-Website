@@ -39,13 +39,14 @@ import {
   canSetStepStatus, canSetStepDate, canWriteStepNote, cleanStepNote, isIsoDay,
 } from '../../../../src/data/portal';
 import { portalNotFound } from '../../../../src/server/portal-auth';
-import { fetchOwnedStep, patchCalendarPage } from '../../../../src/server/portal-notion';
+import { fetchOwnedStep, patchCalendarPage, whyRefused } from '../../../../src/server/portal-notion';
 import { editedBy, stampEdit } from '../../../../src/server/portal-write';
 import { archiveRow, fetchLinkedPieces, followSteps } from '../../../../src/server/pieces';
 import { fetchOwnedCard, followFilmSessions } from '../../../../src/server/card-edit';
 import {
   beginWrite,
   bustDataCache,
+  refuse,
   writeOk,
   type WriteEnv,
 } from '../../../../src/server/portal-write-shared';
@@ -66,8 +67,14 @@ export const onRequestPatch: PagesFunction<WriteEnv> = async ({ request, env, pa
   if (!begun.ok) return begun.response;
   const { ctx } = begun;
 
-  const step = await fetchOwnedStep(env.NOTION_TOKEN, ctx.record.pageId, id);
-  if (!step) return portalNotFound();
+  const role = ctx.viewer.role;
+  // Hide from Client is about what the client sees. One of us may
+  // tick, move and edit a hidden step; a client is refused it.
+  const step = await fetchOwnedStep(env.NOTION_TOKEN, ctx.record.pageId, id, { admin: role === 'admin' });
+  if (!step) {
+    return role === 'admin'
+      ? refuse(role, await whyRefused(env.NOTION_TOKEN, ctx.record.pageId, id)) : portalNotFound();
+  }
 
   const props: Record<string, unknown> = {};
   let status = step.status;
@@ -81,18 +88,22 @@ export const onRequestPatch: PagesFunction<WriteEnv> = async ({ request, env, pa
     // role is the other half, the same way it is for the date below:
     // a client may only tick their own steps, and one of us may tick
     // any of them, because HQ's Today list holds both.
-    if (!canSetStepStatus(step, wanted, ctx.viewer.role)) return portalNotFound();
+    if (!canSetStepStatus(step, wanted, ctx.viewer.role)) {
+      return refuse(role, `This step is ${step.status ?? 'Not Started'} in Notion, and a step in that state cannot be set to ${String(wanted)} from here.`);
+    }
     status = wanted as string;
     props.Status = { select: { name: status } };
   }
 
   if ('date' in ctx.body) {
     const wanted = ctx.body.date;
-    if (!isIsoDay(wanted)) return portalNotFound();
+    if (!isIsoDay(wanted)) return refuse(role, 'That is not a date.', 400);
     // Who may move what is a different question from who may tick
     // what: one of us standing in a client's portal may re-date any
     // step, which is the only place an admin is allowed more.
-    if (!canSetStepDate(step, ctx.viewer.role)) return portalNotFound();
+    if (!canSetStepDate(step, ctx.viewer.role)) {
+      return refuse(role, `This step is ${step.status ?? 'Not Started'} in Notion, and a step in that state cannot be moved.`);
+    }
     date = wanted;
     props.Date = { date: { start: date } };
   }
@@ -124,7 +135,7 @@ export const onRequestPatch: PagesFunction<WriteEnv> = async ({ request, env, pa
   // Stamped the same way a content write is: Blueprint when one of us
   // did it on a client's behalf, Client when they did it themselves.
   const saved = await patchCalendarPage(env.NOTION_TOKEN, id, stampEdit(props, ctx.viewer.role));
-  if (!saved) return portalNotFound();
+  if (!saved) return refuse(role, 'Notion did not accept the change. Nothing was written. Try again in a moment.', 502);
 
   // A step and the piece it delivers are one job seen twice, so the
   // piece's Post Date follows the step to its new day. Only a piece
