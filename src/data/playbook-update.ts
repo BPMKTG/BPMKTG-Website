@@ -114,6 +114,8 @@ export interface UpdateRow {
     flow: string | null; owner: string | null; type: string | null;
     brief: string | null; where: string | null; why: string | null; notes: string | null;
     asksNotes?: boolean;
+    /** The playbook step it is made from, written to the new step. */
+    masterId?: string;
   };
 }
 
@@ -208,6 +210,9 @@ export const AUDIT_ALIASES: readonly Alias[] = [
   { playbook: 'Release Rollout', master: 'Send promo copies to your DJ contacts', was: ['Send promo copies to target DJs'] },
   // Renamed on 17 November: the same master row, seen before and after.
   { playbook: 'Release Rollout', master: 'Hit check: pick the best cut for the announce', was: ['Check which cut performed best'] },
+  // Reworded to drop the genre: the same step, Wk −5, 35 days out.
+  { playbook: 'Release Rollout', master: 'Submit to curators and YouTube and SoundCloud promo channels',
+    was: ['Submit to bass and faith-EDM curators, YouTube and SoundCloud promo channels, and DJ pools'] },
 
   /* Release Sprint */
   { playbook: 'Release Sprint', master: 'Send promo copies to your DJ contacts', was: ['Send promo copies to target DJs'] },
@@ -222,6 +227,9 @@ export const AUDIT_ALIASES: readonly Alias[] = [
   { playbook: 'Remix Drop', master: '🎥 Film: vibing to the remix drop',
     like: [/^🎥 film: (?:you )?(?:dancing\/reacting|vibing) to the (?<moment>.+?) drop \(vertical, 2–3 takes\)$/i],
     named: '🎥 Film: vibing to the {moment} drop (vertical, 2–3 takes)' },
+  // Reworded to drop the genre: the same step, Remix · Announce, 7 days out.
+  { playbook: 'Remix Drop', master: 'Submit to YouTube channels and SoundCloud networks',
+    was: ['Submit to bass and faith-EDM YouTube channels and SoundCloud repost networks'] },
   { playbook: 'Remix Drop', master: 'Share the drop post to your story',
     was: ['Drop day post and story with the link, DM everyone who commented'] },
 
@@ -248,6 +256,9 @@ export const AUDIT_ALIASES: readonly Alias[] = [
   /* Post-Show */
   { playbook: 'Post-Show', master: 'ID drop clip', was: ['Clip built around the track'] },
   { playbook: 'Post-Show', master: 'Full set upload', was: ['Full set upload or long-form recap'] },
+  // Renamed on 1 December: the only carousel Post-Show has, in the
+  // same phase, still "4 to 6 frames".
+  { playbook: 'Post-Show', master: 'Carousel: photos and video moments', was: ['Photo carousel, 4 to 6 frames'] },
 ];
 
 /**
@@ -562,6 +573,7 @@ export function planUpdate(
           flow: master.flow, owner: master.owner, type: master.type,
           brief: master.brief ?? null, where: master.where, why: master.why, notes: master.notes,
           asksNotes: !!master.asksNotes,
+          masterId: master.id,
         },
       });
     }

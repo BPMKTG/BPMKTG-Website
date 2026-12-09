@@ -185,11 +185,19 @@ export async function queryAll(
   let cursor: string | undefined;
 
   for (let page = 0; page < MAX_PAGES; page++) {
-    const res = await fetch(`https://api.notion.com/v1/databases/${databaseId}/query`, {
-      method: 'POST',
-      headers: notionHeaders(token),
-      body: JSON.stringify({ ...body, page_size: PAGE_SIZE, start_cursor: cursor }),
-    });
+    // Notion answers 429 when it is asked too fast, and says how long
+    // to wait. Waited out, up to three times, before it is a failure.
+    let res: Response;
+    for (let attempt = 0; ; attempt++) {
+      res = await fetch(`https://api.notion.com/v1/databases/${databaseId}/query`, {
+        method: 'POST',
+        headers: notionHeaders(token),
+        body: JSON.stringify({ ...body, page_size: PAGE_SIZE, start_cursor: cursor }),
+      });
+      if (res.status !== 429 || attempt >= 3) break;
+      const after = Number(res.headers.get('Retry-After'));
+      await new Promise((r) => setTimeout(r, Math.min(8000, after > 0 ? after * 1000 : 600 * 2 ** attempt)));
+    }
 
     if (!res.ok) {
       // The body names the offending property, which is the only useful

@@ -45,6 +45,7 @@ import { shortDay, CONTENT_MEDIA } from '../data/portal-content';
 import { isDeliverableFlow, pieceCount, MAX_PIECES, PRIORITIES } from '../data/pieces';
 import { clear, el, icon } from './portal-dom';
 import { openSheet, sheetField, sheetSubmit } from './portal-sheet';
+import { openSyncReview, syncBanner } from './portal-playbook-sync';
 import { openPlaybookUpdate } from './portal-playbook-update';
 import { clientAuditCard, hqAuditPanel, type AuditInfo, type AuditRosterRow } from './portal-playbook-audit';
 
@@ -129,6 +130,14 @@ export function createHqPlaybooks(host: HqPlaybooksHost): { draw: (root: HTMLEle
   const typed = (): MasterStep[] => mastersForType(masters ?? [], kind);
   /** The clients of the type on screen. */
   const typedClients = () => host.clients().filter((c) => clientTypeById(c.type).id === kind);
+
+  const syncClients = () => host.clients().map((c) => ({ pageId: c.pageId, name: c.artist }));
+  const syncHost = () => ({
+    send: host.send, toast: host.toast,
+    changed: async () => { await host.calendarChanged(); },
+    openOld: (client: { pageId: string; name: string }) => openPlaybookUpdate(
+      { send: host.send, toast: host.toast, changed: () => host.calendarChanged() }, client),
+  });
 
   const redraw = () => { if (ROOT?.isConnected) draw(ROOT); };
 
@@ -786,14 +795,13 @@ export function createHqPlaybooks(host: HqPlaybooksHost): { draw: (root: HTMLEle
     apply.addEventListener('click', () => applyFlow({ clientKey: clientId, playbook }));
     // Retired steps are kept to be read, not run.
     apply.hidden = isRetiredPlaybook(playbook);
-    // The other direction: campaigns already running, brought up to
-    // the playbooks as they are now. A dry run first, always.
-    const update = el('button', 'pt-btn', 'Update campaigns to current playbook');
+    // The other direction: campaigns already running, brought in line
+    // with the playbooks. The Review covers every client; from here it
+    // opens on this one.
+    const update = el('button', 'pt-btn', 'Review campaigns');
     update.type = 'button';
     update.dataset.updateCampaigns = '1';
-    update.addEventListener('click', () => openPlaybookUpdate(
-      { send: host.send, toast: host.toast, changed: () => host.calendarChanged() },
-      { pageId: clientId, name: clientName() }));
+    update.addEventListener('click', () => openSyncReview(syncHost(), syncClients(), clientId));
     head.appendChild(update);
     const add = el('button', 'pt-btn pt-btn-primary');
     add.type = 'button';
@@ -931,6 +939,7 @@ export function createHqPlaybooks(host: HqPlaybooksHost): { draw: (root: HTMLEle
     bar.appendChild(el('h1', undefined, 'Playbooks'));
     bar.appendChild(el('p', 'pt-sub', 'The plan every campaign starts from, and where each client differs from it.'));
     root.appendChild(bar);
+    root.appendChild(syncBanner(syncHost(), syncClients));
 
     if (!masters) {
       root.appendChild(el('p', 'pt-pb-none', failed

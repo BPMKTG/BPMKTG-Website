@@ -93,7 +93,11 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, params }
     if (1 + follow.length > budget) break;
     const ok = w.kind === 'patch'
       ? await updatePage(env.NOTION_TOKEN, w.stepId, { properties: patchProps(w) }, 'a step')
-      : await createIn(env.NOTION_TOKEN, CALENDAR_DB, stepProperties(w.step, override.clientId, w.momentId), 'a step');
+      // The same key applying the playbook gives a step an override adds.
+      : await createIn(env.NOTION_TOKEN, CALENDAR_DB, {
+        ...stepProperties(w.step, override.clientId, w.momentId),
+        'Master Step ID': { rich_text: [{ text: { content: `add:${override.id}` } }] },
+      }, 'a step');
     if (!ok) break;
     budget--;
     done++;

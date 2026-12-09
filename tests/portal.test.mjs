@@ -6888,5 +6888,170 @@ section('Pictures · shown whole or not at all');
   is('hand: clients are never sent the mark', L.CALENDAR_FIELDS.includes('Added by Hand'), false);
 }
 
+/* ── playbook sync ─────────────────────────────────────────────── */
+{
+  const L = await import('../.tmp-portal-lib.mjs');
+  const TODAY = '2026-12-08';
+  const master = (o) => ({ id: 'm1', title: 'Announce the release', playbook: 'Release Rollout', phase: 'Wk −4', offset: -28,
+    flow: 'Blueprint makes + posts', owner: 'Blueprint', type: 'Content', notes: null, where: 'Instagram', why: 'Because', momentId: null,
+    priority: 'Core', defaultMedia: 'Video', pieces: 1, brief: 'Old brief', asksNotes: false, ...o });
+  const step = (o) => ({ id: 's1', clientId: 'c1', title: 'Announce the release', playbook: 'Release Rollout', phase: 'Wk −4', flow: 'Blueprint makes + posts',
+    owner: 'Blueprint', status: 'Not Started', date: '2027-01-01', momentId: 'mo1', priority: 'Core', defaultMedia: 'Video', pieces: 1, hidden: false,
+    notes: null, masterId: 'm1', pending: false, feeds: [], handAdded: false, offset: -28, brief: 'Old brief', where: 'Instagram', why: 'Because', ...o });
+  const piece = (o) => ({ id: 'p1', clientId: 'c1', title: 'Announce piece', status: 'Planned', postDate: '2027-01-01', filmBy: null, postedBy: 'Blueprint',
+    notes: null, campaign: ['s1'], hasWork: false, ...o });
+  const base = { today: TODAY, clients: [{ id: 'c1', name: 'Sean', typeId: 'artist', deliveries: false }],
+    moments: [{ id: 'mo1', clientId: 'c1', title: 'Song', date: '2027-01-29', momentType: 'Release', hidden: false }], overrides: [], pieces: [] };
+  const plan = (o) => L.planSync({ ...base, steps: [step({})], masters: [master({})], record: [master({})], ...o });
+  const row = (p, field) => p.rows.find((r) => r.field === field);
+  const pick = (r) => r && [r.group, r.ticked, r.from, r.to];
+
+  is('sync: nothing changed, nothing to do', [plan({}).rows.length, plan({}).changed.length], [0, 0]);
+
+  // Rule 1: Owner and Flow.
+  const flowed = [master({ flow: 'Client makes + posts', owner: 'Client' })];
+  is('sync: a flow change reaches an untouched copy, owner with it',
+     [pick(row(plan({ masters: flowed }), 'Flow')), row(plan({ masters: flowed }), 'Flow').changes.map((c) => c.field)],
+     [['will', true, 'Blueprint makes + posts', 'Client makes + posts'], ['Flow', 'Owner']]);
+  is('sync: a copy whose flow was set by hand is flagged, not ticked',
+     pick(row(plan({ masters: flowed, steps: [step({ flow: 'Blueprint task' })] }), 'Flow')).slice(0, 2), ['flag', false]);
+  is('sync: an owner-only change is its own row',
+     pick(row(plan({ masters: [master({ owner: 'Client' })] }), 'Owner')), ['will', true, 'Blueprint', 'Client']);
+
+  // Rule 3: other fields only where the copy still holds the old value.
+  const briefed = [master({ brief: 'New brief', title: 'Announce it' })];
+  is('sync: a brief and a title follow the playbook on an untouched copy',
+     [pick(row(plan({ masters: briefed }), 'Brief')), pick(row(plan({ masters: briefed }), 'Title'))],
+     [['will', true, 'Old brief', 'New brief'], ['will', true, 'Announce the release', 'Announce it']]);
+  is('sync: a client-specific rewrite stays, and is shown as kept',
+     pick(row(plan({ masters: briefed, steps: [step({ brief: 'Sean’s own brief' })] }), 'Brief')), ['kept', false, 'Sean’s own brief', 'New brief']);
+  is('sync: Notes is never compared or written',
+     plan({ masters: [master({ notes: 'changed' })], steps: [step({ notes: 'ours' })] }).rows.length, 0);
+  is('sync: a copy that differs where the playbook did not change is kept, and can still be ticked',
+     pick(row(plan({ steps: [step({ where: 'TikTok' })] }), 'Where')), ['kept', false, 'TikTok', 'Instagram']);
+
+  // Rule 2: timing.
+  const shifted = [master({ offset: -21 })];
+  is('sync: a copy still on its playbook date moves; its Planned piece moves the same days',
+     [pick(row(plan({ masters: shifted, pieces: [piece({})] }), 'Date')), row(plan({ masters: shifted, pieces: [piece({})] }), 'Date').pieces.map((p) => p.postDate)],
+     [['will', true, '2027-01-01', '2027-01-08'], ['2027-01-08']]);
+  is('sync: a piece past Planned never moves',
+     row(plan({ masters: shifted, pieces: [piece({ status: 'Scheduled' })] }), 'Date').pieces, []);
+  is('sync: a copy moved by hand stays, and is listed as kept',
+     pick(row(plan({ masters: shifted, steps: [step({ date: '2027-01-05' })] }), 'Date')).slice(0, 2), ['kept', false]);
+  is('sync: a rescheduled note counts as moved by hand',
+     pick(row(plan({ masters: shifted, steps: [step({ notes: 'Rescheduled around the shoot' })] }), 'Date')).slice(0, 2), ['kept', false]);
+  const pastPlan = plan({ masters: [master({ offset: -60 })] });
+  is('sync: a new date in the past is never set silently: flagged, unticked, and ticking means today',
+     pick(row(pastPlan, 'Date')), ['flag', false, '2027-01-01', TODAY]);
+  const session = step({ id: 'f1', masterId: 'm2', title: 'Film it', flow: 'Client film session', owner: 'Client', feeds: ['p1'], offset: -30, date: '2026-12-30', priority: null, defaultMedia: null, pieces: null });
+  const m2 = (o) => master({ id: 'm2', title: 'Film it', flow: 'Client film session', owner: 'Client', offset: -30, priority: null, defaultMedia: null, pieces: null, ...o });
+  const filmed = L.planSync({ ...base, steps: [session], masters: [m2({ offset: -32 })], record: [m2({})], pieces: [piece({ filmBy: '2026-12-30', campaign: ['s9'] })] });
+  is('sync: a film session that moves takes the Film By of the pieces it feeds, and leaves their Post Date',
+     filmed.rows[0].pieces.map((p) => [p.filmBy, p.postDate]), [['2026-12-28', undefined]]);
+
+  // Rule 4: a step added to the playbook.
+  const added = [master({}), master({ id: 'm3', title: 'New step', offset: -7 }), master({ id: 'm4', title: 'Too late', offset: -90 })];
+  const addPlan = plan({ masters: added });
+  is('sync: a new playbook step is added where its date is ahead, and listed where it is not',
+     addPlan.rows.filter((r) => r.kind === 'add').map((r) => [r.title, r.group, r.ticked, !!r.locked, r.to]),
+     [['New step', 'will', true, false, '2027-01-22'], ['Too late', 'flag', false, true, '2026-10-31']]);
+  is('sync: a new content step counts toward its month',
+     L.monthsAfter(addPlan, new Set(addPlan.rows.filter((r) => r.ticked).map((r) => r.key))), [{ clientId: 'c1', ym: '2027-01', before: 0, after: 1 }]);
+  is('sync: it is not added to a campaign on another playbook, or one that already has it',
+     [plan({ masters: added, steps: [step({ playbook: 'Pre-Show', masterId: null, title: 'x' })] }).rows.filter((r) => r.kind === 'add').length,
+      plan({ masters: added, steps: [step({}), step({ id: 's2', masterId: 'm3', title: 'New step', status: 'Done' })] }).rows.filter((r) => r.kind === 'add').map((r) => r.title)],
+     [0, ['Too late']]);
+
+  // Rule 5: a step removed from the playbook.
+  const gone = [master({ playbook: 'Retired' })];
+  const skipPlan = plan({ masters: gone, pieces: [piece({})] });
+  is('sync: an untouched copy of a removed step is skipped with a note, and its Planned piece with it',
+     [pick(skipPlan.rows[0]), skipPlan.rows[0].note, skipPlan.rows[0].pieces.map((p) => p.status), skipPlan.rows[0].months],
+     [['will', true, 'Not Started', 'Skipped'], `Removed from playbook ${TODAY}`, ['Skipped'], [{ ym: '2027-01', n: -1 }]]);
+  is('sync: an archived playbook step counts as removed too', pick(plan({ masters: [] }).rows[0]), ['will', true, 'Not Started', 'Skipped']);
+  is('sync: a copy with work on it is kept and flagged',
+     [plan({ masters: gone, pieces: [piece({ status: 'Editing' })] }).rows[0].group, plan({ masters: gone, pieces: [piece({ hasWork: true })] }).rows[0].ticked], ['flag', false]);
+
+  // Never touched.
+  const never = (o) => plan({ masters: flowed, steps: [step(o)] });
+  is('sync: done, skipped, moved, in progress, hand-added, past and unmatched are never touched',
+     [{ status: 'Done' }, { status: 'Skipped' }, { status: 'Moved' }, { status: 'In Progress' }, { handAdded: true }, { masterId: null, title: 'Something else' }]
+       .map((o) => [never(o).rows.length, never(o).untouched.length]).concat([[
+         L.planSync({ ...base, moments: [{ ...base.moments[0], date: '2026-12-01' }], steps: [step({})], masters: flowed, record: [master({})] }).rows.length, 1]]),
+     Array(7).fill([0, 1]));
+
+  // The client's own approved playbook is what a copy is compared with.
+  const shift = { id: 'o1', change: '', clientId: 'c1', playbook: 'Release Rollout', masterStepId: 'm1', changeType: 'Shift timing',
+    newOffset: -20, newFlow: null, newTitle: null, reason: null, status: 'Approved', requestedBy: null, created: '2026-01-01' };
+  is('sync: an approved shift is the client’s playbook: the copy on it is in line, and a playbook timing change does not move it',
+     [plan({ overrides: [shift], steps: [step({ offset: -20, date: '2027-01-09' })] }).rows.length,
+      plan({ overrides: [shift], masters: shifted, steps: [step({ offset: -20, date: '2027-01-09' })] }).rows.length], [0, 0]);
+  const reword = { ...shift, id: 'o2', changeType: 'Reword', newOffset: null, newTitle: 'Announce, the Rebelz way' };
+  is('sync: an approved reword is never overwritten by a playbook rename',
+     plan({ overrides: [reword], masters: [master({ title: 'Announce it' })], steps: [step({ title: 'Announce, the Rebelz way', masterId: null })] }).rows.length, 0);
+
+  // The catch-up: before any record.
+  const first = plan({ record: null, masters: [master({ flow: 'Client makes + posts', owner: 'Client', brief: 'New brief', offset: -21, where: null })] });
+  is('sync: the catch-up shows every difference, ticks nothing, and never offers to clear a field',
+     [first.catchup, first.rows.map((r) => [r.field, r.group, r.ticked])],
+     [true, [['Flow', 'catchup', false], ['Brief', 'catchup', false], ['Date', 'catchup', false]]]);
+  is('sync: in the catch-up an active copy of a retired step is its own row, proposed as Skip, unticked',
+     pick(plan({ record: null, masters: gone }).rows[0]), ['catchup', false, 'Not Started', 'Skipped']);
+
+  // What changed in the playbooks, for the banner.
+  is('sync: the banner names what changed',
+     L.changedMasters([master({})], [master({ owner: 'Client', offset: -21 }), master({ id: 'm9', title: 'Brand new' })]).map((c) => [c.title, c.what]),
+     [['Announce the release', 'Owner, timing'], ['Brand new', 'added']]);
+  is('sync: the record keeps what is compared and drops Notes', L.recordOf([master({ notes: 'private' })])[0].notes, null);
+
+  // The job: several rows on one step are one write, with what to put back.
+  const state = { ...base, steps: [step({})], masters: [master({ flow: 'Client makes + posts', owner: 'Client', brief: 'New brief', offset: -21 })], slugs: { c1: 'sean' } };
+  const p2 = L.planSync({ ...state, record: [master({})], pieces: [piece({})] });
+  const job = L.buildJob(p2, new Set(p2.rows.map((r) => r.key)), { ...state, pieces: [piece({})] }, { id: '2026-12-08T00-00-00-000Z', at: 'now', by: 'Blueprint', record: null });
+  const stepOp = job.ops.find((o) => o.target === 'step');
+  is('sync job: one write per step and per piece, stamped Blueprint, each with its old values',
+     [job.ops.map((o) => o.target), Object.keys(stepOp.set).sort(), stepOp.restore.Flow, stepOp.restore.Date, job.slugs],
+     [['step', 'piece'], ['Brief', 'Date', 'Flow', 'Last Edited By', 'Offset (days)', 'Owner'],
+      { select: { name: 'Blueprint makes + posts' } }, { date: { start: '2027-01-01' } }, ['sean']]);
+  is('sync job: only what was ticked is written, and a row the browser invents is ignored',
+     L.buildJob(p2, new Set([p2.rows[0].key, 'made:up']), { ...state, pieces: [] }, { id: 'x', at: 'now', by: 'b', record: null }).ops[0].log.map((l) => l.field), ['Flow', 'Owner']);
+
+  // Running it, and taking it back.
+  const calls = []; const store = new Map();
+  const bucket = { put: async (k, v) => { store.set(k, v); }, get: async (k) => (store.has(k) ? { text: async () => store.get(k) } : null), delete: async (k) => { store.delete(k); } };
+  const realFetch = globalThis.fetch;
+  let fails = 1;
+  globalThis.fetch = async (url, init) => {
+    calls.push([init.method, String(url).split('/').pop(), JSON.parse(init.body)]);
+    if (fails-- > 0) return new Response('{}', { status: 429, headers: { 'Retry-After': '0.01' } });
+    return new Response(JSON.stringify({ id: 'x', properties: {} }), { status: 200 });
+  };
+  try {
+    const first = await L.runJob('t', bucket, job, 1, async () => []);
+    is('sync job: a rate-limit answer is waited out and tried again; a batch stops at its budget',
+       [calls.length, first.done, first.finished, job.state], [2, 1, false, 'running']);
+    const second = await L.runJob('t', bucket, job, 10, async () => []);
+    is('sync job: the next call finishes it, and it is saved as done', [second.finished, job.state, JSON.parse(store.get(`hq/playbook-sync/jobs/${job.id}.json`)).state], [true, 'done', 'done']);
+    const n = calls.length;
+    await L.runJob('t', bucket, job, 10, async () => []);
+    is('sync job: run again, it writes nothing', calls.length, n);
+    await L.undoJob('t', bucket, job, 10);
+    is('sync job: undo puts back what each row held, newest write first',
+       [job.state, calls.slice(n).map((c) => c[1]), calls[n + 1][2].properties.Flow], ['undone', ['p1', 's1'], { select: { name: 'Blueprint makes + posts' } }]);
+  } finally { globalThis.fetch = realFetch; }
+
+  // After a sync, the same plan is empty.
+  const after = L.planSync({ ...base, record: state.masters, masters: state.masters,
+    steps: [step({ flow: 'Client makes + posts', owner: 'Client', brief: 'New brief', offset: -21, date: '2027-01-08' })] });
+  is('sync: run twice, the second finds nothing to change', after.rows.length, 0);
+
+  const { readFileSync } = await import('node:fs');
+  const route = readFileSync(new URL('../functions/portal/hq/playbooks/sync.ts', import.meta.url), 'utf8');
+  is('sync: the endpoint is behind the HQ gate and refuses to run without storage',
+     [route.indexOf('beginPlaybookWrite(request, env)') < route.indexOf('readSyncState('), route.includes("error: 'no_storage'")], [true, true]);
+  is('sync: nothing in it sends a notification', /from '[^']*push'|notifyAdmins|notifyProgress|sendPush/.test(route + readFileSync(new URL('../src/server/playbook-sync.ts', import.meta.url), 'utf8')), false);
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

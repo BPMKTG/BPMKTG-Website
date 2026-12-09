@@ -181,12 +181,15 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     if (cost > budget) break;
     if (row.action === 'add' && row.add) {
       const moment = momentTitle.get(normaliseNotionId(row.momentId ?? ''));
-      const page = await createIn(env.NOTION_TOKEN, CALENDAR_DB, stepProperties({
+      const page = await createIn(env.NOTION_TOKEN, CALENDAR_DB, { ...stepProperties({
         title: row.add.title, playbook: row.add.playbook, phase: row.add.phase, offset: row.add.offset,
         date: row.add.date, flow: row.add.flow, owner: row.add.owner, type: row.add.type,
         notes: row.add.notes, where: row.add.where, why: row.add.why, brief: row.add.brief,
         asksNotes: !!row.add.asksNotes,
-      }, clientId, row.momentId as string, { hidden: !!moment?.hidden }), 'a step the playbook gained');
+      }, clientId, row.momentId as string, { hidden: !!moment?.hidden }),
+      // Every step made from a playbook says which step it came from.
+      ...(row.add.masterId ? { 'Master Step ID': { rich_text: [{ text: { content: row.add.masterId } }] } } : {}),
+      }, 'a step the playbook gained');
       budget--;
       if (!page) { stopped = true; break; }
       createdNow.push(String(page.id));

@@ -90,3 +90,7 @@ export { planFilmLinks, filmSessionFor } from '../src/data/pieces';
 // A step added to a moment by hand, from HQ.
 export * from '../src/data/hand-step';
 export { planUpdate } from '../src/data/playbook-update';
+// Playbook sync: bringing playbook edits to campaigns already applied.
+export { planSync, monthsAfter, changedMasters, recordOf } from '../src/data/playbook-sync';
+export { matchStep } from '../src/data/playbook-match';
+export { buildJob, runJob, undoJob, isJobId } from '../src/server/playbook-sync';
