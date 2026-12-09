@@ -112,6 +112,9 @@ export interface CalendarHost {
   layerLabel?(layer: CalendarLayer): string | null;
   /** A control of this screen's own for the calendar's toolbar. */
   toolbarExtra?(): HTMLElement | null;
+  /** A control of this screen's own on a day: HQ's "+" to add a
+   *  step. The portal has none, and its days are drawn as before. */
+  dayAction?(day: Date): HTMLElement | null;
   /**
    * The words that depend on what kind of client this is: what an
    * empty calendar says is coming, the legend's two moment rows, and
@@ -1137,6 +1140,8 @@ export function createCalendar(H: CalendarHost) {
         }
       } else {
         cell.appendChild(el('span', 'pt-cal-date pt-num', String(day.getDate())));
+        const act = H.dayAction?.(day) ?? null;
+        if (act) cell.appendChild(act);
         if (flag) cell.appendChild(dayFlagMark(flag));
         for (const it of dayItems.slice(0, 3)) cell.appendChild(chip(it));
         if (dayItems.length > 3) {
@@ -1302,6 +1307,8 @@ export function createCalendar(H: CalendarHost) {
       const dayItems = sortDay(map.get(keyOf(day)) ?? []);
       const flag = dayItems.length ? H.dayFlag?.(dayItems) ?? null : null;
       if (flag) cell.appendChild(dayFlagMark(flag));
+      const act = H.dayAction?.(day) ?? null;
+      if (act) cell.appendChild(act);
       for (const it of dayItems) cell.appendChild(chip(it));
       if (!isNarrow()) dayDropTarget(cell, day);
       grid.appendChild(cell);
@@ -1370,6 +1377,8 @@ export function createCalendar(H: CalendarHost) {
     card.style.marginTop = 'var(--pt-4)';
     const head = el('div', 'pt-card-head');
     head.appendChild(el('h2', undefined, fmtDayLong(day)));
+    const act = H.dayAction?.(day) ?? null;
+    if (act) head.appendChild(act);
     card.appendChild(head);
     const body = el('div', 'pt-card-body');
     if (!dayItems.length) {

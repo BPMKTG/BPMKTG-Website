@@ -106,6 +106,7 @@ export function shapeStep(page: any): PieceStep {
     masterId: (readText(p['Master Step ID']) ?? '').trim() || null,
     pending: readCheckbox(p['Pending Blueprint']),
     feeds: readRelation(p['Feeds']),
+    handAdded: readCheckbox(p['Added by Hand']),
   };
 }
 

@@ -425,6 +425,9 @@ export function planUpdate(
   const rows: UpdateRow[] = [];
   for (const step of steps) {
     if (only && !only.has(sameId(step.momentId))) continue;
+    // Added by hand: not the playbook's step, so not the playbook's
+    // to update, whatever its title happens to match.
+    if (step.handAdded) continue;
     const moment = momentOf.get(sameId(step.momentId)) ?? null;
     const mine = piecesOf.get(sameId(step.id)) ?? [];
     const match = matchMaster(step, masters);
@@ -642,6 +645,7 @@ export function duplicateMasters(
   const name = new Map(moments.map((m) => [sameId(m.id), m.title]));
   const seen = new Map<string, number>();
   for (const s of steps) {
+    if (s.handAdded) continue;
     if (CLOSED.includes(s.status ?? '') || !s.momentId) continue;
     const match = matchMaster(s, masters);
     if (!match || match.retired) continue;

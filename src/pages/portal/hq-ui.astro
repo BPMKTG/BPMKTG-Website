@@ -252,8 +252,10 @@ const NAV = [
     type PortalCalendarItem,
   } from '../../data/portal';
   import {
-    contentSide, counterMonths, type PortalContentItem, type Voice,
+    contentSide, counterMonths, monthCount, CONTENT_MEDIA, MONTH_CAP, type PortalContentItem, type Voice,
   } from '../../data/portal-content';
+  import { HAND_KINDS, HAND_KIND_LABEL, handFlows, type HandKind } from '../../data/hand-step';
+  import { isDeliverableFlow, MAX_PIECES, PRIORITIES } from '../../data/pieces';
   import type { HqCalItem, HqContentItem } from '../../server/hq-data';
   import { createCalendar, type Calendar } from '../../scripts/portal-calendar';
   import { createMover, type Mover } from '../../scripts/portal-move';
@@ -1193,6 +1195,7 @@ const NAV = [
         flow: r.flow,
         notes: r.notes,
         feeds: r.feeds ?? [],
+        handAdded: !!r.handAdded,
         brief: r.brief ?? null,
         asksNotes: !!r.asksNotes,
         clientNotes: r.clientNotes ?? null,
@@ -1335,6 +1338,15 @@ const NAV = [
         if (!slug) return null;
         const c = calClientBySlug().get(slug);
         return c ? { slug: c.slug, name: c.artist, color: clientColor(c.slug) } : null;
+      },
+      dayAction: (day) => {
+        const b = el('button', 'hq-day-add') as HTMLButtonElement;
+        b.type = 'button';
+        b.setAttribute('aria-label', `Add a step on ${shortDay(isoOfDate(day))}`);
+        b.title = 'Add a step';
+        b.appendChild(icon('plus'));
+        b.addEventListener('click', (ev) => { ev.stopPropagation(); openAddStep({ date: isoOfDate(day) }); });
+        return b;
       },
       dayFlag: (items) => dayClash(items.map((it: any) => ({
         momentType: it.momentType ?? null,
@@ -1607,7 +1619,8 @@ const NAV = [
 
     // Ours to word, from here: the title, what the client reads, and
     // what only we read. Each opens where it stands.
-    const row = it as PortalCalendarItem & { notes?: string | null; feeds?: string[] };
+    const row = it as PortalCalendarItem & { notes?: string | null; feeds?: string[]; handAdded?: boolean };
+    if (row.handAdded) body.appendChild(el('span', 'pt-tag hq-tag-hand', 'Added by hand'));
     body.appendChild(editableText({
       label: 'Title', value: it.title, addLabel: 'Add a title', required: true,
       maxLength: CARD_TITLE_MAX,
@@ -1659,6 +1672,21 @@ const NAV = [
       const portal = el('a', 'pt-btn', 'Their portal') as HTMLAnchorElement;
       portal.href = `/portal/${encodeURIComponent(who.slug)}`;
       links.append(detail, portal);
+      // A moment takes a step added by hand; a step added by hand can
+      // be taken back.
+      if (it.kind === 'Moment') {
+        const add = el('button', 'pt-btn pt-btn-primary') as HTMLButtonElement;
+        add.type = 'button';
+        add.append(icon('plus'), el('span', undefined, 'Add step'));
+        add.addEventListener('click', () => { closeCalDrawer(); openAddStep({ slug: who.slug, momentId: it.id, date: it.date ?? undefined }); });
+        links.prepend(add);
+      }
+      if (row.handAdded && it.kind === 'Step') {
+        const del = el('button', 'pt-btn hq-btn-del', 'Delete step') as HTMLButtonElement;
+        del.type = 'button';
+        del.addEventListener('click', () => deleteHandStep(it, who.slug));
+        links.append(del);
+      }
       foot.appendChild(links);
       show(foot, true);
     }
@@ -1681,7 +1709,23 @@ const NAV = [
    *  come back with the old words. */
   const CAL_PENDING = new Map<string, { at: number; want: Record<string, unknown> }>();
 
+  /** Steps just added by hand that a refresh may not list yet, and
+   *  ones just deleted that it may still list. Same reason as above. */
+  const CAL_NEW = new Map<string, { at: number; row: HqCalItem }>();
+  const CAL_GONE = new Map<string, number>();
+
   function overlayCalPending(payload: any): void {
+    const t = Date.now();
+    if (Array.isArray(payload?.calendar)) {
+      for (const [id, n] of CAL_NEW) {
+        if (t - n.at > PENDING_MS || payload.calendar.some((x: any) => x.id === id)) { CAL_NEW.delete(id); continue; }
+        payload.calendar.push(n.row);
+      }
+      for (const [id, at] of CAL_GONE) {
+        if (t - at > PENDING_MS) { CAL_GONE.delete(id); continue; }
+        payload.calendar = payload.calendar.filter((x: any) => x.id !== id);
+      }
+    }
     if (!CAL_PENDING.size) return;
     const now = Date.now();
     for (const [id, p] of CAL_PENDING) {
@@ -1752,6 +1796,252 @@ const NAV = [
     const open = q('[data-drawer]');
     if (back && open && !open.hidden) openCalDrawer(back);
     toast('That did not save, so the old text is back. Check your connection and try again.', true);
+  }
+
+  /* ── a step added by hand ─────────────────────────────────────── */
+
+  const isoOfDate = (d: Date): string =>
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+  const redrawCal = () => {
+    if (HQCAL) { HQCAL.setRows(calRows()); HQCAL.sync(); if (currentView() === 'calendar') HQCAL.draw(); }
+  };
+
+  /**
+   * The Add step form. From a moment, the moment is already chosen.
+   * From a day, it is picked from the moments of the clients on
+   * screen, the nearest one on or after that day first.
+   */
+  function openAddStep(from: { slug?: string; momentId?: string; date?: string }): void {
+    const byId = calClientById();
+    const all = ((HQ?.calendar ?? []) as HqCalItem[])
+      .filter((r) => r.kind === 'Moment' && r.clientId && byId.has(r.clientId))
+      .map((r) => {
+        const c = byId.get(r.clientId as string)!;
+        return { id: r.id, slug: c.slug, client: c, date: r.date ?? '', title: cleanItemTitle(r.title ?? '', c.artist).title || 'Untitled' };
+      })
+      .filter((m) => (from.slug ? m.slug === from.slug : showingClient(m.slug)))
+      .sort((a, b) => a.date.localeCompare(b.date));
+    const fixed = from.momentId ? all.find((m) => m.id === from.momentId) : undefined;
+    if (!all.length) { toast('There is no moment to add a step to yet.', true); return; }
+
+    openSheet('Add step', (form, close) => {
+      const input = (cls = 'pt-input') => el('input', cls) as HTMLInputElement;
+      const select = (opts: Array<[string, string]>, picked?: string) => {
+        const sel = el('select', 'pt-select pt-select-wide') as HTMLSelectElement;
+        for (const [value, text] of opts) {
+          const o = el('option', undefined, text) as HTMLOptionElement;
+          o.value = value;
+          if (value === picked) o.selected = true;
+          sel.appendChild(o);
+        }
+        return sel;
+      };
+
+      let momentSel: HTMLSelectElement | null = null;
+      if (fixed) {
+        form.appendChild(el('p', 'pt-sheet-note hq-addstep-for',
+          `${fixed.client.artist} · ${fixed.title}${fixed.date ? ` · ${shortDay(fixed.date)}` : ''}`));
+      } else {
+        const near = all.find((m) => m.date >= (from.date ?? '')) ?? all[all.length - 1];
+        momentSel = select(all.map((m) => [m.id,
+          `${m.client.artist} · ${m.title}${m.date ? ` · ${shortDay(m.date)}` : ''}`]), near.id);
+        form.appendChild(sheetField('Moment', momentSel));
+      }
+      const momentNow = () => fixed ?? all.find((m) => m.id === momentSel?.value)!;
+
+      const title = input();
+      title.required = true;
+      title.maxLength = CARD_TITLE_MAX;
+      title.placeholder = 'What the step is';
+      form.appendChild(sheetField('Title', title));
+
+      const kind = select(HAND_KINDS.map((k) => [k, HAND_KIND_LABEL[k]]), 'task');
+      form.appendChild(sheetField('What kind', kind));
+
+      const flowWrap = el('div', 'hq-addstep-group');
+      form.appendChild(flowWrap);
+      let flow: HTMLSelectElement | null = null;
+
+      const date = input();
+      date.type = 'date';
+      date.required = true;
+      date.value = from.date ?? momentNow().date ?? '';
+      form.appendChild(sheetField('Date', date));
+
+      const brief = el('textarea', 'pt-input pt-textarea') as HTMLTextAreaElement;
+      brief.rows = 4;
+      brief.maxLength = CARD_TEXT_MAX;
+      brief.placeholder = 'What to do, the way you would say it to them';
+      form.appendChild(sheetField('Brief (client sees this)', brief));
+
+      const more = el('div', 'hq-addstep-group');
+      form.appendChild(more);
+      const where = input();
+      where.maxLength = 300;
+      where.placeholder = 'Instagram, TikTok';
+      const media = select([['', 'Not set'], ...CONTENT_MEDIA.map((m) => [m, m] as [string, string])], 'Video');
+      const pieces = select(Array.from({ length: MAX_PIECES }, (_, i) => [String(i + 1), String(i + 1)] as [string, string]), '1');
+      const priority = select([['', 'Not set'], ...PRIORITIES.map((p) => [p, p] as [string, string])], 'Standard');
+      const warn = el('p', 'pt-sheet-note hq-addstep-warn');
+      warn.hidden = true;
+
+      const notes = el('textarea', 'pt-input pt-textarea') as HTMLTextAreaElement;
+      notes.rows = 2;
+      notes.maxLength = CARD_TEXT_MAX;
+      notes.placeholder = 'Optional. Only Blueprint sees this';
+      form.appendChild(sheetField('Notes (internal)', notes));
+
+      /** Would this take the month past the cap? Counted the way the
+       *  month counter counts: one row is one piece. */
+      const checkMonth = () => {
+        warn.hidden = true;
+        const m = momentNow();
+        const k = kind.value as HandKind;
+        if (k !== 'content' || !flow || !isDeliverableFlow(flow.value) || !date.value) return;
+        if (!typeOfClient(m.client).features.monthCounter) return;
+        const ym = date.value.slice(0, 7);
+        const mine = ((HQ?.content ?? []) as HqContentItem[]).filter((c) => sameNotionId(c.clientId, m.client.pageId));
+        const c = monthCount(mine as any, ym);
+        const after = c.planned + Number(pieces.value || 1);
+        if (after <= MONTH_CAP) return;
+        warn.textContent = `Heads up: this takes ${c.label} to ${after} pieces for ${m.client.artist}. The month is planned for ${MONTH_CAP}.`;
+        warn.hidden = false;
+      };
+
+      const drawKind = () => {
+        const k = kind.value as HandKind;
+        const flows = handFlows(k, typeOfClient(momentNow().client).flows);
+        flowWrap.replaceChildren();
+        more.replaceChildren();
+        flow = select(flows.map((f) => [f, f]));
+        if (k === 'film') {
+          flowWrap.appendChild(el('p', 'pt-sheet-note', 'A film session is the client’s to do. It shows in their to-dos and on their calendar.'));
+        } else {
+          flowWrap.appendChild(sheetField('Who does it', flow));
+          flow.addEventListener('change', checkMonth);
+        }
+        if (k === 'content') {
+          more.append(sheetField('Where', where), sheetField('Default media', media),
+            sheetField('Pieces', pieces), sheetField('Priority', priority), warn);
+        }
+        checkMonth();
+      };
+      kind.addEventListener('change', drawKind);
+      momentSel?.addEventListener('change', drawKind);
+      date.addEventListener('change', checkMonth);
+      pieces.addEventListener('change', checkMonth);
+      drawKind();
+
+      const go = sheetSubmit(form, 'Add step');
+      form.addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        const m = momentNow();
+        const name = title.value.replace(/\s+/g, ' ').trim();
+        if (!name) { title.focus(); return; }
+        if (!date.value) { date.focus(); return; }
+        const k = kind.value as HandKind;
+        const ask = {
+          momentId: m.id, title: name, kind: k, flow: flow?.value ?? '', date: date.value,
+          brief: brief.value, notes: notes.value,
+          ...(k === 'content' ? { where: where.value, defaultMedia: media.value, pieces: Number(pieces.value), priority: priority.value } : {}),
+        };
+        go.disabled = true;
+        go.textContent = 'Adding';
+        let out: any = null;
+        try {
+          const res = await hqPost(`/portal/${encodeURIComponent(m.slug)}/step`, ask);
+          out = res.ok ? res.json : null;
+        } catch { out = null; }
+        go.disabled = false;
+        go.textContent = 'Add step';
+        if (!out?.ok) { toast('That step did not save. Nothing was added. Check your connection and try again.', true); return; }
+
+        // On the calendar now, without waiting for Notion's list to
+        // catch up with the row it has just made.
+        const owner = ask.flow.startsWith('Client') && !ask.flow.includes('Blueprint') ? 'Client' : 'Blueprint';
+        const row = {
+          id: out.id, clientId: m.client.pageId, momentId: m.id, title: name, kind: 'Step', momentType: null,
+          type: k === 'content' ? 'Content' : 'Admin', owner, status: 'Not Started', date: date.value,
+          venueCity: null, hidden: false, flow: ask.flow, tentative: false,
+          notes: notes.value.trim() || null, brief: brief.value.trim() || null,
+          asksNotes: false, clientNotes: null, feeds: [], handAdded: true,
+        } as unknown as HqCalItem;
+        CAL_NEW.set(out.id, { at: Date.now(), row });
+        if (HQ) (HQ.calendar as HqCalItem[]).push(row);
+        redrawCal();
+        close();
+        toast(out.piecesMissing
+          ? 'Step added, but its pipeline row did not save. Open Content, then Missing pieces, to make it.'
+          : out.pieces ? `Step added, with ${out.pieces === 1 ? 'its pipeline row' : `${out.pieces} pipeline rows`}` : 'Step added',
+          !!out.piecesMissing);
+        // A moment's wait when a pipeline row was made: Notion lists a
+        // new row a few seconds after it makes it.
+        window.setTimeout(() => { void refreshCalendar(); }, out.pieces ? 3000 : 0);
+      });
+    });
+  }
+
+  /** Take back a step added by hand. A content piece's pipeline row
+   *  is only archived when asked, and the question is put first. */
+  function deleteHandStep(it: PortalCalendarItem, slug: string): void {
+    const url = `/portal/${encodeURIComponent(slug)}/step/${encodeURIComponent(it.id)}`;
+    const send = async (pieces?: 'archive' | 'keep'): Promise<{ status: number; body: any }> => {
+      try {
+        const res = await fetch(url, {
+          method: 'DELETE', credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(pieces ? { pieces } : {}),
+        });
+        return { status: res.status, body: await res.json().catch(() => null) };
+      } catch { return { status: 0, body: null }; }
+    };
+    const done = (n: number) => {
+      CAL_GONE.set(it.id, Date.now());
+      if (HQ) HQ.calendar = (HQ.calendar as HqCalItem[]).filter((r) => r.id !== it.id) as any;
+      if (HQ && n) HQ.content = (HQ.content as HqContentItem[]).filter((r) => !sameNotionId(r.campaignId, it.id)) as any;
+      closeCalDrawer();
+      redrawCal();
+      toast(n ? 'Step deleted, and its pipeline row archived' : 'Step deleted');
+      void refreshCalendar();
+    };
+    const failed = () => toast('That step was not deleted. Check your connection and try again.', true);
+
+    openSheet('Delete this step?', (form, close) => {
+      form.appendChild(el('p', 'pt-sheet-note', `“${it.title}” comes off the calendar, here and for the client. It is archived in Notion, where it can be restored.`));
+      const foot = el('div', 'pt-sheet-foot hq-sheet-choices');
+      const go = el('button', 'pt-btn hq-btn-del', 'Delete step') as HTMLButtonElement;
+      go.type = 'submit';
+      foot.appendChild(go);
+      form.appendChild(foot);
+      form.addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        go.disabled = true;
+        const first = await send();
+        if (first.status === 200 && first.body?.ok) { close(); done(0); return; }
+        if (first.status !== 409 || first.body?.error !== 'has_pieces') { go.disabled = false; failed(); return; }
+        // It has a pipeline row. Ask before touching that.
+        const names = (first.body.pieces as string[]).join(', ');
+        form.replaceChildren();
+        form.appendChild(el('p', 'pt-sheet-note',
+          `This step has ${first.body.pieces.length === 1 ? 'a pipeline row' : 'pipeline rows'}: ${names}. Archive ${first.body.pieces.length === 1 ? 'it' : 'them'} too?`));
+        const f2 = el('div', 'pt-sheet-foot hq-sheet-choices');
+        const both = el('button', 'pt-btn hq-btn-del', 'Delete both') as HTMLButtonElement;
+        const keep = el('button', 'pt-btn', 'Delete the step, keep the row') as HTMLButtonElement;
+        both.type = 'button'; keep.type = 'button';
+        const pick = async (what: 'archive' | 'keep') => {
+          both.disabled = keep.disabled = true;
+          const r = await send(what);
+          if (r.status === 200 && r.body?.ok) { close(); done(r.body.pieces ?? 0); return; }
+          both.disabled = keep.disabled = false;
+          failed();
+        };
+        both.addEventListener('click', () => { void pick('archive'); });
+        keep.addEventListener('click', () => { void pick('keep'); });
+        f2.append(both, keep);
+        form.appendChild(f2);
+      });
+    });
   }
 
   /** Pick the pieces a film session is filmed for: this client's
@@ -2299,6 +2589,20 @@ const NAV = [
       const portal = el('a', 'pt-btn', 'Their portal') as HTMLAnchorElement;
       portal.href = `/portal/${encodeURIComponent(who.slug)}`;
       links.append(detail, portal);
+      // The piece of a step added by hand: the step has no chip of its
+      // own once its piece exists, so it is taken back from here.
+      const stepId = ((HQ?.content ?? []) as HqContentItem[]).find((r) => r.id === c.id)?.campaignId;
+      const step = stepId
+        ? ((HQ?.calendar ?? []) as HqCalItem[]).find((r) => sameNotionId(r.id, stepId) && r.kind === 'Step' && r.handAdded)
+        : undefined;
+      if (step) {
+        body.prepend(el('span', 'pt-tag hq-tag-hand', 'Added by hand'));
+        const del = el('button', 'pt-btn hq-btn-del', 'Delete step') as HTMLButtonElement;
+        del.type = 'button';
+        del.addEventListener('click', () => deleteHandStep(
+          { id: step.id, title: cleanItemTitle(step.title ?? '', who.artist).title || c.title } as PortalCalendarItem, who.slug));
+        links.append(del);
+      }
       foot.appendChild(links);
       show(foot, true);
     } else show(foot, false);

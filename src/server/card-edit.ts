@@ -25,6 +25,8 @@ export interface OwnedCard {
   notes: string;
   date: string | null;
   feeds: string[];
+  /** One of us added it by hand, so one of us may delete it. */
+  handAdded: boolean;
 }
 
 const inDb = (page: any, db: string): boolean => {
@@ -59,6 +61,7 @@ export async function fetchOwnedCard(
     notes: readText(p['Notes']) ?? '',
     date: readDate(p['Date']),
     feeds: readRelation(p[FEEDS_PROP]),
+    handAdded: readCheckbox(p['Added by Hand']),
   };
 }
 
@@ -156,4 +159,35 @@ export async function linkFilmSessions(
     console.error('card: linking film sessions threw', err);
     return 0;
   }
+}
+
+/**
+ * Link pieces that were just made to the film sessions they wait on,
+ * from what the caller already holds. Notion's lists take a few
+ * seconds to show a new row, so asking it again straight after a
+ * write would miss the very pieces this is for.
+ */
+export async function linkMade(
+  token: string,
+  links: ReadonlyArray<{ sessionId: string; pieceId: string; was: readonly string[] }>,
+): Promise<number> {
+  const bySession = new Map<string, { was: readonly string[]; add: string[] }>();
+  for (const l of links) {
+    const at = bySession.get(l.sessionId) ?? { was: l.was, add: [] };
+    at.add.push(l.pieceId);
+    bySession.set(l.sessionId, at);
+  }
+  let n = 0;
+  for (const [sessionId, { was, add }] of [...bySession].slice(0, 8)) {
+    try {
+      const ids = [...new Set([...was, ...add])];
+      const ok = await patchRow(token, sessionId, {
+        [FEEDS_PROP]: { relation: ids.map((id) => ({ id })) },
+      }, 'linking a film session to its pieces');
+      if (ok) n += add.length;
+    } catch (err) {
+      console.error('card: linking a film session threw', sessionId, err);
+    }
+  }
+  return n;
 }

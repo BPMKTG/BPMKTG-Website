@@ -17,7 +17,7 @@
 import { isArtist, type ClientTypeConfig } from '../data/client-types';
 import { deliverableOfFlow, type DeliverableKind, type NewDelivery } from '../data/deliveries';
 import {
-  isDeliverableFlow, piecesForStep, planMissingPieces, type PieceStep, type PlannedPiece,
+  isDeliverableFlow, piecesForStep, planMissingPieces, sessionFeeding, type PieceStep, type PlannedPiece,
 } from '../data/pieces';
 import {
   cleanNewMoment, lateNote, momentTitleFor, planApplyRun, planUndo, MAX_TEAM_PIECES,
@@ -25,7 +25,7 @@ import {
 } from '../data/playbook-apply';
 import { effectivePlaybook, isRetiredPlaybook, mastersForType } from '../data/playbooks';
 import { isDeliveryPage, newDeliveryProperties } from './deliveries';
-import { linkFilmSessions } from './card-edit';
+import { linkMade } from './card-edit';
 import {
   archiveRow, createPiece, fetchClientCalendar, fetchLinkedPieces, patchRow, shapeStep, PIECE_WRITE_BUDGET,
 } from './pieces';
@@ -191,7 +191,9 @@ export async function runApply(
   const effective = effectivePlaybook(masters, overrides, ask.playbook, client.pageId);
   const onMoment = cal.steps.filter((s) => same(s.momentId, ask.momentId));
   const titleOf = (id: string | null) => cal.moments.find((m) => same(m.id, id))?.title ?? null;
-  const planned = planApplyRun(effective, moment, onMoment.map(toExisting), cal.steps.map(toExisting), titleOf,
+  // A step added by hand is not the playbook's, so it never stands
+  // in for one of the playbook's own, and is never one it still owes.
+  const planned = planApplyRun(effective, moment, onMoment.filter((s) => !s.handAdded).map(toExisting), cal.steps.map(toExisting), titleOf,
     { today, role, keep: ask.keep, pieces: ask.pieces });
   // Deliveries only: the plan's new steps are counted for the answer
   // and never made. A client cannot ask for this.
@@ -200,7 +202,7 @@ export async function runApply(
   const held = new Set(owedOnly ? ask.leave.map((id) => id.replace(/-/g, '')) : []);
 
   /* What steps this playbook already has here still owe. */
-  const mine = onMoment.filter((s) => s.playbook === ask.playbook && !s.pending
+  const mine = onMoment.filter((s) => s.playbook === ask.playbook && !s.pending && !s.handAdded
     && s.status !== 'Skipped' && s.status !== 'Moved');
   const gym = client.type.features.deliveries;
   const [linked, deliveries] = await Promise.all([
@@ -282,6 +284,11 @@ export async function runApply(
   let piecesCreated = 0;
   let stopped = false;
   const createdIds: string[] = [];
+  // What is needed to link each new piece to its film session once
+  // everything is written: the step it was planned from, and the real
+  // id of every step this run makes.
+  const realId = new Map<string, string>();
+  const madePieces: Array<{ pieceId: string; step: PieceStep; filmBy: string | null }> = [];
   for (let i = 0; i < plan.rows.length; i++) {
     const row = plan.rows[i];
     const cost = 1 + rowCount(row, i);
@@ -295,6 +302,7 @@ export async function runApply(
     created++;
     const made = shapeStep(page);
     createdIds.push(made.id);
+    realId.set(future[i].id, made.id);
     if (row.owes === 'post') {
       for (const piece of newPosts[i]) {
         if (budget < 1) break;
@@ -302,6 +310,7 @@ export async function runApply(
         budget--;
         if (!ok) { stopped = true; break; }
         piecesCreated++;
+        madePieces.push({ pieceId: String(ok.id), step: future[i], filmBy: piece.filmBy });
       }
     } else if (row.owes) {
       for (let n = 1; n <= row.pieces; n++) {
@@ -325,6 +334,8 @@ export async function runApply(
       budget--;
       if (!ok) { stopped = true; break; }
       piecesCreated++;
+      const of = onMoment.find((s) => same(s.id, piece.stepId));
+      if (of) madePieces.push({ pieceId: String(ok.id), step: of, filmBy: piece.filmBy });
     }
     for (const o of owedDeliveries) {
       for (let n = o.have + 1; n <= o.want && !stopped; n++) {
@@ -339,12 +350,18 @@ export async function runApply(
     }
   }
 
-  // Everything this run owed is written: link each piece the client
-  // films to the film session it waits on. Skipped while a run is
-  // still part way, so the link is made once, from the whole plan.
-  if (!stopped && created === plan.rows.length && piecesCreated > 0 && piecesCreated >= pieceCount) {
-    await linkFilmSessions(token, client.pageId, client.artist);
+  // Link each piece the client films to the film session it waits
+  // on, where that is plain: the nearest session before its step, on
+  // the day its Film By names. A session this run has not made yet is
+  // left for the next run or for a person.
+  const links: Array<{ sessionId: string; pieceId: string; was: readonly string[] }> = [];
+  for (const m of madePieces) {
+    const session = sessionFeeding(m.step, everyStep, m.filmBy);
+    if (!session) continue;
+    const id = session.id.startsWith('new:') ? realId.get(session.id) : session.id;
+    if (id) links.push({ sessionId: id, pieceId: m.pieceId, was: session.feeds ?? [] });
   }
+  if (links.length) await linkMade(token, links);
 
   return { status: 200, body: {
     ok: !stopped || created > 0 || piecesCreated > 0,
@@ -370,7 +387,7 @@ export async function runUndo(
   ]);
   // Only steps on this moment, which the query above already limited.
   const steps = cal.steps.filter((s) => same(s.momentId, momentId))
-    .map((s) => ({ id: s.id, title: s.title, status: s.status, masterId: s.masterId ?? null }));
+    .map((s) => ({ id: s.id, title: s.title, status: s.status, masterId: s.masterId ?? null, handAdded: !!s.handAdded }));
   const rows = [
     ...linked.flatMap((p) => p.campaign.map((stepId) => ({ id: p.id, stepId, status: p.status }))),
     ...deliveries.filter((d) => d.stepId).map((d) => ({ id: d.id, stepId: d.stepId as string, status: d.status })),

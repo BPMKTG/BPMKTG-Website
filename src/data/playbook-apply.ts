@@ -296,7 +296,7 @@ export function lateNote(today: string): string {
 
 /* ── undo ─────────────────────────────────────────────────────── */
 
-export interface UndoStep { id: string; title: string; status: string | null; masterId: string | null; pending?: boolean }
+export interface UndoStep { id: string; title: string; status: string | null; masterId: string | null; pending?: boolean; handAdded?: boolean }
 export interface UndoRow { id: string; stepId: string; status: string | null }
 
 /**
@@ -317,6 +317,7 @@ export function planUndo(
     const step = steps.find((s) => sameId(s.id, id));
     if (!step) continue;
     const mine = rows.filter((r) => sameId(r.stepId, step.id));
+    if (step.handAdded) { kept.push({ id: step.id, title: step.title, why: 'added by hand' }); continue; }
     if (!step.masterId) { kept.push({ id: step.id, title: step.title, why: 'not made by applying a playbook' }); continue; }
     if (step.status !== 'Not Started' && step.status !== 'Skipped') {
       kept.push({ id: step.id, title: step.title, why: `already ${step.status ?? 'changed'}` }); continue;

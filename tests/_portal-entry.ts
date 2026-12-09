@@ -87,3 +87,6 @@ export { TODOS_DB, fetchOwnedTodo, fetchTodos, shapeTodo, todoProperties } from 
 export * from '../src/data/card-edit';
 export { canFeed, cardProperties, fetchOwnedCard, isClientPiece, FEEDS_PROP } from '../src/server/card-edit';
 export { planFilmLinks, filmSessionFor } from '../src/data/pieces';
+// A step added to a moment by hand, from HQ.
+export * from '../src/data/hand-step';
+export { planUpdate } from '../src/data/playbook-update';

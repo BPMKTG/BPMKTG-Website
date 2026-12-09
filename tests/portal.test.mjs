@@ -6830,5 +6830,63 @@ section('Pictures · shown whole or not at all');
   is('card: Notes is still never sent to a client', L.CALENDAR_NEVER_SEND.includes('Notes') && !L.CALENDAR_FIELDS.includes('Notes'), true);
 }
 
+/* ── a step added by hand ──────────────────────────────────────── */
+{
+  const L = await import('../.tmp-portal-lib.mjs');
+  const { readFileSync } = await import('node:fs');
+  const FLOWS = ['Blueprint makes + posts', 'Blueprint task', 'Client task', 'Client makes + posts',
+    'Client films → Blueprint edits + posts', 'Client film session'];
+  const M = '402c8be8-be72-8135-ae8a-cfb7292eb5a1';
+  const ask = (o) => L.readHandStep({ momentId: M, title: 'Film: drop breakdown', kind: 'film', date: '2026-12-09', ...o }, FLOWS);
+
+  is('hand: the flows offered fit the kind',
+     [L.handFlows('task', FLOWS), L.handFlows('film', FLOWS), L.handFlows('content', FLOWS)],
+     [['Blueprint task', 'Client task'], ['Client film session'],
+      ['Blueprint makes + posts', 'Client makes + posts', 'Client films → Blueprint edits + posts']]);
+  const film = L.handPlanned(ask({ flow: 'Blueprint task', brief: 'Shots:\n1. one\n2. two', notes: 'ours' }), '2026-12-11', 'Release Rollout');
+  is('hand: a film session is the client’s, an Admin step, whatever flow was sent',
+     [film.flow, film.type, film.owner], ['Client film session', 'Admin', 'Client']);
+  is('hand: it keeps its distance from the moment, inherits the playbook, and has no phase',
+     [film.offset, film.date, film.playbook, film.phase], [-2, '2026-12-09', 'Release Rollout', null]);
+  is('hand: the brief keeps its lines and the note stays apart', [film.brief, film.notes], ['Shots:\n1. one\n2. two', 'ours']);
+  is('hand: owner follows flow for a task',
+     ['Blueprint task', 'Client task'].map((flow) => L.handPlanned(ask({ kind: 'task', flow }), null, null).owner), ['Blueprint', 'Client']);
+  const piece = L.handPlanned(ask({ kind: 'content', flow: 'Blueprint makes + posts', defaultMedia: 'Video', pieces: 2, priority: 'Core', where: 'Instagram' }), '2026-12-11', null);
+  is('hand: a content piece carries what its pipeline row is made from',
+     [piece.type, piece.owner, piece.defaultMedia, piece.pieces, piece.priority, piece.where], ['Content', 'Blueprint', 'Video', 2, 'Core', 'Instagram']);
+  is('hand: a task carries none of it, even when sent',
+     (({ defaultMedia, pieces, priority }) => [defaultMedia, pieces, priority])(L.handPlanned(ask({ kind: 'task', flow: 'Client task', pieces: 3, priority: 'Core', defaultMedia: 'Video' }), null, null)),
+     [null, null, null]);
+  is('hand: refused whole when anything is wrong',
+     [ask({ title: ' ' }), ask({ date: 'tomorrow' }), ask({ momentId: 'x' }), ask({ kind: 'moment' }), ask({ kind: 'task', flow: 'Client film session' }),
+      ask({ kind: 'content', flow: 'Blueprint task' }), ask({ kind: 'content', flow: 'Blueprint makes + posts', pieces: 30 }),
+      ask({ kind: 'content', flow: 'Blueprint makes + posts', priority: 'Urgent' })],
+     [null, null, null, null, null, null, null, null]);
+  is('hand: the playbook is the one most of the moment’s own steps carry',
+     [L.momentPlaybook([{ playbook: 'A' }, { playbook: 'B' }, { playbook: 'B' }, { playbook: 'A', handAdded: true }, { playbook: 'A', handAdded: true }]), L.momentPlaybook([])],
+     ['B', null]);
+
+  is('hand: the mark is read off the row',
+     L.shapeStep({ id: 's', properties: { 'Added by Hand': { type: 'checkbox', checkbox: true } } }).handAdded, true);
+
+  // A playbook update never touches it, even under a master's own title.
+  const up = (o) => ({ id: 's1', title: 'Announce the release', playbook: 'Release Rollout', phase: null, flow: 'Blueprint makes + posts',
+    status: 'Not Started', date: '2099-01-01', momentId: 'm1', priority: null, defaultMedia: null, pieces: null, ...o });
+  const plan = (steps) => L.planUpdate(steps, [{ id: 'm1', title: 'M', date: '2099-01-05', momentType: 'Release' }], [], [], { today: '2026-12-08' });
+  is('hand: a playbook update lists every other step and leaves a hand-added one out entirely',
+     [plan([up({})]).rows.length, plan([up({ handAdded: true })]).rows.length], [1, 0]);
+  is('hand: undoing an apply keeps it', L.planUndo(['s1'], [{ id: 's1', title: 't', status: 'Not Started', masterId: 'abc', handAdded: true }], []).kept[0]?.why, 'added by hand');
+
+  const add = readFileSync(new URL('../functions/portal/[slug]/step/index.ts', import.meta.url), 'utf8');
+  const one = readFileSync(new URL('../functions/portal/[slug]/step/[id].ts', import.meta.url), 'utf8');
+  is('hand: adding is Blueprint only, checked before the request is read',
+     add.indexOf("ctx.viewer.role !== 'admin'") > 0 && add.indexOf("ctx.viewer.role !== 'admin'") < add.indexOf('readHandStep('), true);
+  is('hand: it never writes to Client To-Dos', /TODOS_DB|todos/i.test(add.replace(/\/\*[\s\S]*?\*\//, '')), false);
+  const del = one.slice(one.indexOf('onRequestDelete'));
+  is('hand: only a hand-added step can be deleted, by Blueprint, and a pipeline row only when asked',
+     [del.includes("ctx.viewer.role !== 'admin'"), del.includes('!card.handAdded'), del.includes("say === 'archive'")], [true, true, true]);
+  is('hand: clients are never sent the mark', L.CALENDAR_FIELDS.includes('Added by Hand'), false);
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

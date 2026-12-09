@@ -41,8 +41,8 @@ import {
 import { portalNotFound } from '../../../../src/server/portal-auth';
 import { fetchOwnedStep, patchCalendarPage } from '../../../../src/server/portal-notion';
 import { editedBy, stampEdit } from '../../../../src/server/portal-write';
-import { followSteps } from '../../../../src/server/pieces';
-import { followFilmSessions } from '../../../../src/server/card-edit';
+import { archiveRow, fetchLinkedPieces, followSteps } from '../../../../src/server/pieces';
+import { fetchOwnedCard, followFilmSessions } from '../../../../src/server/card-edit';
 import {
   beginWrite,
   bustDataCache,
@@ -156,7 +156,51 @@ export const onRequestPatch: PagesFunction<WriteEnv> = async ({ request, env, pa
   return writeOk({ ok: true, id, status: saved.status, date: saved.date, note, changed: true, pieces });
 };
 
+/**
+ * DELETE: one of us takes back a step we added by hand.
+ *
+ * Blueprint only, and only a step with Added by Hand ticked: a
+ * playbook's step is skipped or undone, never deleted from here. The
+ * row is archived, which Notion can restore.
+ *
+ * A content piece has a Content Pipeline row behind it. That row is
+ * only archived when the request says so in as many words; asked
+ * without saying, the answer is 409 and the rows' names, so the
+ * screen can put the question to a person.
+ */
+export const onRequestDelete: PagesFunction<WriteEnv> = async ({ request, env, params }) => {
+  const id = String(params.id ?? '');
+  if (!ID.test(id)) return portalNotFound();
+  const begun = await beginWrite(request, env, params.slug, { schema: false });
+  if (!begun.ok) return begun.response;
+  const { ctx } = begun;
+  if (ctx.viewer.role !== 'admin') return portalNotFound();
+
+  const card = await fetchOwnedCard(env.NOTION_TOKEN, ctx.record.pageId, id);
+  if (!card || card.kind !== 'Step' || !card.handAdded) return portalNotFound();
+
+  const flat = (v: string) => v.replace(/-/g, '');
+  const linked = (await fetchLinkedPieces(env.NOTION_TOKEN, ctx.record.pageId))
+    .filter((p) => p.campaign.some((c) => flat(c) === flat(id)));
+  const say = ctx.body.pieces;
+  if (linked.length && say !== 'archive' && say !== 'keep') {
+    return writeOk({ ok: false, error: 'has_pieces', pieces: linked.map((p) => p.title) }, 409);
+  }
+
+  if (!await archiveRow(env.NOTION_TOKEN, id, 'a step added by hand')) {
+    return writeOk({ ok: false, error: 'write_failed' }, 502);
+  }
+  let archived = 0;
+  if (say === 'archive') {
+    for (const p of linked.slice(0, 8)) {
+      if (await archiveRow(env.NOTION_TOKEN, p.id, 'the piece of a step added by hand')) archived++;
+    }
+  }
+  await bustDataCache(ctx.slug, env);
+  return writeOk({ ok: true, id, pieces: archived, piecesLeft: linked.length - archived });
+};
+
 export const onRequest: PagesFunction<WriteEnv> = async ({ request, next }) => {
-  if (request.method === 'PATCH') return next();
+  if (request.method === 'PATCH' || request.method === 'DELETE') return next();
   return portalNotFound();
 };

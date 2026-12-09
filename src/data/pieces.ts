@@ -86,6 +86,9 @@ export interface PieceStep {
   pending?: boolean;
   /** On a film session: the pieces it is filmed for. */
   feeds?: string[];
+  /** One of us added it by hand. No playbook made it and none may
+   *  change it. */
+  handAdded?: boolean;
 }
 
 export interface PieceMoment {
@@ -214,6 +217,16 @@ export function filmSessionFor(step: PieceStep, steps: readonly PieceStep[]): Pi
     if (d && d <= on && d > day(best?.date)) best = s;
   }
   return best;
+}
+
+/** The session a piece just planned for this step waits on, when its
+ *  Film By is that session's day. Null when it cannot be told. */
+export function sessionFeeding(
+  step: PieceStep, steps: readonly PieceStep[], filmBy: string | null | undefined,
+): PieceStep | null {
+  if (!filmBy) return null;
+  const session = filmSessionFor(step, steps);
+  return session && day(session.date) === day(filmBy) ? session : null;
 }
 
 /**

@@ -162,9 +162,9 @@ export async function bustDataCache(slug: string, env?: WriteEnv): Promise<void>
   if (env) await dropHq(env);
 }
 
-export function writeOk(body: unknown): Response {
+export function writeOk(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
-    status: 200,
+    status,
     headers: {
       'Content-Type': 'application/json',
       'Cache-Control': 'no-store, private',

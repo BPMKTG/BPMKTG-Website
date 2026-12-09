@@ -4624,3 +4624,27 @@ div.pt-pb-step-editing { border: 1px solid var(--pt-line); border-radius: var(--
 .pt-feeds-opt input { margin-top: 3px; flex: none; }
 .pt-feeds-opt-text { display: flex; flex-direction: column; min-width: 0; font-size: .88rem; color: var(--pt-ink); }
 .pt-feeds-opt-sub { font-size: .74rem; color: var(--pt-muted); }
+
+/* A step added by hand, in HQ: the "+" on a calendar day, the tag on
+   the card, and the delete. */
+.hq-day-add {
+  position: absolute; top: 4px; right: 4px;
+  width: 22px; height: 22px; padding: 0;
+  display: grid; place-items: center;
+  border: 1px solid var(--pt-line); border-radius: var(--pt-r-pill);
+  background: var(--pt-surface, #fff); color: var(--pt-muted); cursor: pointer;
+  opacity: 0; transition: opacity var(--pt-t), color var(--pt-t), border-color var(--pt-t);
+}
+.hq-day-add svg { width: 12px; height: 12px; }
+.pt-cal-cell { position: relative; }
+.pt-cal-cell:hover .hq-day-add, .hq-day-add:focus-visible { opacity: 1; }
+.hq-day-add:hover { color: var(--pt-navy); border-color: var(--pt-navy); }
+.pt-card-head .hq-day-add { position: static; opacity: 1; width: 32px; height: 32px; margin-left: auto; }
+.pt-card-head .hq-day-add svg { width: 15px; height: 15px; }
+@media (hover: none) { .hq-day-add { opacity: 1; } }
+.hq-tag-hand { background: var(--pt-tint-soft); color: var(--pt-ink-2); border: 1px solid var(--pt-line); margin-bottom: var(--pt-2); }
+.hq-btn-del { color: var(--pt-red-ink, #a12b2b); border-color: currentColor; }
+.hq-addstep-for { margin: 0 0 var(--pt-3); font-size: .9rem; font-weight: 700; color: var(--pt-ink); }
+.hq-addstep-warn { color: var(--pt-orange-ink); font-weight: 600; }
+.hq-sheet-choices { display: flex; flex-wrap: wrap; gap: var(--pt-2); }
+.hq-addstep-group { display: contents; }

@@ -143,6 +143,8 @@ export interface HqCalItem {
   notes: string | null;
   /** On a film session: the Content Pipeline pieces it is filmed for. */
   feeds: string[];
+  /** One of us added this step by hand. Shown in HQ only. */
+  handAdded: boolean;
   /** How to make it: the creative brief copied from the master. */
   brief: string | null;
   /** The step asks the client for a note, and what they wrote. */
@@ -358,6 +360,7 @@ async function readCalendar(token: string, now: Date): Promise<HqCalItem[]> {
       tentative,
       notes: readText(p['Notes']),
       feeds: readRelation(p['Feeds']),
+      handAdded: readCheckbox(p['Added by Hand']),
       brief: readText(p['Brief']),
       asksNotes: readCheckbox(p['Ask for Notes']),
       clientNotes: readText(p['Client Notes']),
