@@ -36,7 +36,7 @@ export type TourAudience = 'client' | 'hq';
    Turning one on is a change to this line. The check refuses it
    while any of that audience's steps still says "Placeholder". */
 export const TOUR_LAUNCHED: Record<TourAudience, boolean> = {
-  client: false,
+  client: true,
   hq: false,
 };
 

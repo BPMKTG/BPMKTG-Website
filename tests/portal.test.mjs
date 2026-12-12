@@ -7095,7 +7095,8 @@ section('Pictures · shown whole or not at all');
 {
   const T = await import('../.tmp-portal-lib.mjs');
   const ids = T.TOUR_STEPS.map((s) => s.id);
-  is('tutorial: both launch switches are off', [T.TOUR_LAUNCHED.client, T.TOUR_LAUNCHED.hq], [false, false]);
+  is('tutorial: launched for clients, not yet for HQ', [T.TOUR_LAUNCHED.client, T.TOUR_LAUNCHED.hq], [true, false]);
+  is('tutorial check: nothing a client can be shown is placeholder text', T.tourProblems(T.TOUR_STEPS.map((s) => s.id)), []);
   is('tutorial: no more than 9 steps could show on any one tab for either client type',
      ['artist', 'cheer-gym'].flatMap((t) => ['home', 'calendar', 'vault', 'playbooks', 'files']
        .map((p) => T.tourSteps('client', p, t).length <= 9)).every(Boolean), true);
@@ -7154,10 +7155,10 @@ section('Pictures · shown whole or not at all');
 
   const local = new Request('http://localhost:8788/portal/x/data');
   const live = new Request('https://blueprint-marketing.com/portal/x/data');
-  is('tutorial: off everywhere until launched; the test switch only works on localhost',
-     [T.tourOn(local, {}, 'client'), T.tourOn(local, { TOUR_FORCE: 'client' }, 'client'),
-      T.tourOn(live, { TOUR_FORCE: 'client' }, 'client'), T.tourOn(local, { TOUR_FORCE: 'client' }, 'hq')],
-     [false, true, false, false]);
+  is('tutorial: on for clients everywhere; HQ is off, and its test switch only works on localhost',
+     [T.tourOn(live, {}, 'client'), T.tourOn(live, {}, 'hq'), T.tourOn(live, { TOUR_FORCE: 'hq' }, 'hq'),
+      T.tourOn(local, { TOUR_FORCE: 'hq' }, 'hq'), T.tourOn(local, { TOUR_FORCE: 'client' }, 'hq')],
+     [true, false, false, true, false]);
 
   // A store in memory, to see two people at one client told apart.
   const mem = new Map();
