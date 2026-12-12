@@ -327,6 +327,7 @@ export function createCounter(host: CounterHost): (view: ContentViewApi) => HTML
       month = months.includes(current) ? current : months[months.length - 1] ?? current;
     }
     const wrap = el('div', 'pt-counts');
+    wrap.dataset.tour = 'content.counter';
     wrap.appendChild(monthPicker(months.length ? months : [month]));
     for (const g of groups) wrap.appendChild(groupEl(g, groups.length > 1, view));
     return wrap;

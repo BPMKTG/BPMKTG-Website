@@ -188,6 +188,7 @@ export function createOwnContent(host: OwnContentHost): OwnContent {
     const seg = el('div', 'pt-seg');
     seg.setAttribute('role', 'group');
     seg.setAttribute('aria-label', 'Content view');
+    seg.dataset.tour = 'content.own.views';
     for (const [v, text] of VIEWS) {
       const b = el('button', undefined, text);
       b.type = 'button';
@@ -237,6 +238,7 @@ export function createOwnContent(host: OwnContentHost): OwnContent {
 
     if (host.newIdea) {
       const add = el('button', 'pt-btn pt-btn-primary pt-btn-add');
+      add.dataset.tour = 'content.own.newIdea';
       add.type = 'button';
       add.appendChild(icon('plus'));
       add.appendChild(el('span', undefined, 'New idea'));

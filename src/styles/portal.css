@@ -4676,3 +4676,72 @@ div.pt-pb-step-editing { border: 1px solid var(--pt-line); border-radius: var(--
 /* The calendar's two adds, side by side: a to-do of the client's own,
    and a moment. */
 .pt-cal-adds { display: inline-flex; flex-wrap: wrap; gap: var(--pt-2); }
+
+/* ── the tutorial ───────────────────────────────────────────────
+   A ring on the thing being explained, with everything else dimmed
+   by the ring's own shadow, and one box of words beside it. The
+   shade is clear and only stops the page behind from being used. */
+.pt-tour-shade { position: fixed; inset: 0; z-index: 300; background: transparent; }
+.pt-tour-ring {
+  position: fixed; z-index: 301; pointer-events: none;
+  border-radius: var(--pt-r-sm);
+  box-shadow: 0 0 0 2px var(--pt-navy), 0 0 0 200vmax rgba(35, 42, 59, .42);
+  transition: left var(--pt-t), top var(--pt-t), width var(--pt-t), height var(--pt-t);
+}
+.pt-tour-veil { position: fixed; inset: 0; z-index: 300; background: rgba(35, 42, 59, .42); }
+.pt-tour-box {
+  position: fixed; z-index: 302;
+  width: 340px; max-width: calc(100vw - 24px);
+  padding: var(--pt-4);
+  background: var(--pt-surface); color: var(--pt-ink);
+  border: 1px solid var(--pt-line); border-radius: var(--pt-r);
+  box-shadow: var(--pt-shadow-lg);
+  font-family: var(--pt-sans);
+}
+.pt-tour-box:focus { outline: none; }
+.pt-tour-head { display: flex; align-items: center; min-height: 28px; margin-bottom: var(--pt-1); }
+.pt-tour-spacer { flex: 1; }
+.pt-tour-count {
+  font-size: 12px; font-weight: 600; letter-spacing: .04em;
+  color: var(--pt-navy); background: var(--pt-tint-navy);
+  padding: 3px 9px; border-radius: var(--pt-r-pill);
+  font-variant-numeric: tabular-nums;
+}
+.pt-tour-x {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 36px; height: 36px; margin: -6px -8px -6px 0;
+  border: 0; background: transparent; color: var(--pt-muted);
+  border-radius: var(--pt-r-sm); cursor: pointer;
+}
+.pt-tour-x:hover { background: var(--pt-tint-soft); color: var(--pt-ink); }
+.pt-tour-x svg { width: 16px; height: 16px; }
+.pt-tour-title { margin: 0 0 6px; font-size: 16px; line-height: 1.3; font-weight: 600; color: var(--pt-ink); }
+.pt-tour-body { margin: 0; font-size: 14.5px; line-height: 1.5; color: var(--pt-ink-2); }
+.pt-tour-foot { display: flex; justify-content: space-between; gap: var(--pt-2); margin-top: var(--pt-4); }
+.pt-tour-foot .pt-btn { min-height: 40px; }
+.pt-tour-back[disabled] { visibility: hidden; }
+.pt-tour-prompt { left: 50%; top: 50%; transform: translate(-50%, -50%); width: 380px; padding: var(--pt-5); }
+.pt-tour-prompt .pt-tour-title { font-size: 18px; }
+.pt-tour-prompt .pt-tour-foot { justify-content: flex-end; }
+/* The "New" dot on the menu item: a step here they have never seen. */
+.pt-menu-dot { width: 8px; height: 8px; margin-left: auto; flex: none; border-radius: 50%; background: var(--pt-orange); }
+
+/* On a phone the box is a sheet along the bottom; along the top when
+   the thing it explains is the tab bar. */
+@media (max-width: 640px) {
+  .pt-tour-box {
+    left: 0; right: 0; bottom: 0; top: auto; transform: none;
+    width: auto; max-width: none;
+    border-radius: var(--pt-r-lg) var(--pt-r-lg) 0 0; border-width: 1px 0 0;
+    padding: var(--pt-4) var(--pt-4) calc(var(--pt-4) + env(safe-area-inset-bottom));
+  }
+  .pt-tour-box.pt-tour-box-top {
+    top: 0; bottom: auto;
+    border-radius: 0 0 var(--pt-r-lg) var(--pt-r-lg); border-width: 0 0 1px;
+    padding: calc(var(--pt-3) + env(safe-area-inset-top)) var(--pt-4) var(--pt-4);
+  }
+  .pt-tour-prompt { width: auto; }
+  .pt-tour-body { font-size: 15px; }
+  .pt-tour-foot .pt-btn { min-height: 44px; flex: 1; }
+}
+@media (prefers-reduced-motion: reduce) { .pt-tour-ring { transition: none; } }

@@ -7091,5 +7091,80 @@ section('Pictures · shown whole or not at all');
      [add.includes('readTodoPatch(ctx.body, true)'), add.includes('todoParty(ctx.viewer.role)')], [true, true]);
 }
 
+/* ── the tutorial ──────────────────────────────────────────────── */
+{
+  const T = await import('../.tmp-portal-lib.mjs');
+  const ids = T.TOUR_STEPS.map((s) => s.id);
+  is('tutorial: both launch switches are off', [T.TOUR_LAUNCHED.client, T.TOUR_LAUNCHED.hq], [false, false]);
+  is('tutorial: no more than 9 steps could show on any one tab for either client type',
+     ['artist', 'cheer-gym'].flatMap((t) => ['home', 'calendar', 'vault', 'playbooks', 'files']
+       .map((p) => T.tourSteps('client', p, t).length <= 9)).every(Boolean), true);
+  is('tutorial: an artist gets the month counter step and a gym gets deliveries instead',
+     [T.tourSteps('client', 'content', 'artist').some((s) => s.id === 'content.counter'),
+      T.tourSteps('client', 'content', 'artist').some((s) => s.id === 'content.deliveries'),
+      T.tourSteps('client', 'content', 'cheer-gym').some((s) => s.id === 'content.counter'),
+      T.tourSteps('client', 'content', 'cheer-gym').some((s) => s.id === 'content.deliveries')],
+     [true, false, false, true]);
+  const goals = T.tourStep('client', 'home.goals');
+  is('tutorial: a step can carry its own words for one client type, and falls back for the rest',
+     [T.tourText(goals, 'cheer-gym').body !== goals.body, T.tourText(goals, 'cheer-gym').title === goals.title,
+      T.tourText(goals, 'artist').body === goals.body], [true, true, true]);
+
+  is('tutorial check: a matched list passes', T.tourProblems(ids), []);
+  is('tutorial check: a step whose anchor is gone is named',
+     T.tourProblems(ids.filter((i) => i !== 'home.todos')).some((p) => p.includes('home.todos')), true);
+  is('tutorial check: an anchor with no step is named',
+     T.tourProblems([...ids, 'home.mystery']), ['data-tour="home.mystery" has no step in the registry.']);
+  is('tutorial check: a switch turned on over placeholder words fails',
+     T.tourProblems(ids, { client: true, hq: false }).length > 0, true);
+  const written = T.TOUR_STEPS.map((s) => ({ ...s, title: 'A title', body: 'Real words.', byType: undefined }));
+  is('tutorial check: with every step written, only the prompt is left to write',
+     T.tourProblems(ids, { client: true, hq: false }, written).length, 1);
+
+  const ev = (b) => T.readTourEvent(b, 'client');
+  is('tutorial: an event keeps only steps that are in the registry',
+     ev({ event: 'exit', mode: 'page', page: 'home', step: 'home.todos', n: 3, of: 5, seen: ['home.todos', 'nope', 7, 'home.todos'] }),
+     { kind: 'exit', mode: 'page', page: 'home', seen: ['home.todos'], step: 'home.todos', n: 3, of: 5 });
+  is('tutorial: anything that is not an event is refused',
+     [ev({}), ev({ event: 'start', mode: 'page', page: 'nowhere' }), ev({ event: 'seen', seen: ['nope'] })], [null, null, null]);
+
+  let st = T.emptyTour();
+  st = T.applyTourEvent(st, { kind: 'prompted' }, '2026-12-12T10:00:00Z');
+  st = T.applyTourEvent(st, { kind: 'prompted' }, '2026-12-13T10:00:00Z');
+  is('tutorial: the prompt is marked once and keeps its first time', st.prompted, '2026-12-12T10:00:00Z');
+  is('tutorial: offered but not started', T.tourSummary(st), 'Offered, not started');
+  st = T.applyTourEvent(st, { kind: 'start', mode: 'page', page: 'home', seen: [] }, 'a');
+  st = T.applyTourEvent(st, ev({ event: 'exit', mode: 'page', page: 'home', step: 'home.kpis', n: 3, of: 5, seen: ['shell.nav', 'home.term', 'home.kpis'] }), 'b');
+  is('tutorial: leaving at step 3 of 5 is one line, with the steps that were shown',
+     [st.runs.length, T.tourSummary(st), st.seen.length], [1, 'Left the home page at step 3 of 5 (Your numbers, home)', 3]);
+  st = T.applyTourEvent(st, { kind: 'start', mode: 'full', page: 'home', seen: [] }, 'c');
+  st = T.applyTourEvent(st, { kind: 'finish', mode: 'full', page: 'files', seen: ['home.kpis', 'files.drive'] }, 'd');
+  is('tutorial: finishing is recorded and seen steps are never doubled',
+     [T.tourSummary(st), st.seen.length, st.runs.length], ['Finished the full tutorial', 4, 2]);
+
+  const local = new Request('http://localhost:8788/portal/x/data');
+  const live = new Request('https://blueprint-marketing.com/portal/x/data');
+  is('tutorial: off everywhere until launched; the test switch only works on localhost',
+     [T.tourOn(local, {}, 'client'), T.tourOn(local, { TOUR_FORCE: 'client' }, 'client'),
+      T.tourOn(live, { TOUR_FORCE: 'client' }, 'client'), T.tourOn(local, { TOUR_FORCE: 'client' }, 'hq')],
+     [false, true, false, false]);
+
+  // A store in memory, to see two people at one client told apart.
+  const mem = new Map();
+  const kv = {
+    get: async (k) => mem.get(k) ?? null,
+    put: async (k, v) => { mem.set(k, v); },
+    list: async ({ prefix }) => ({ keys: [...mem.keys()].filter((k) => k.startsWith(prefix)).map((name) => ({ name })), list_complete: true }),
+  };
+  const handle = async (e) => (await T.sha256Hex(e)).slice(0, 16);
+  await T.recordTour({ PORTAL_KV: kv }, 'acme', await handle('a@x.com'), { kind: 'prompted' });
+  await T.recordTour({ PORTAL_KV: kv }, 'acme', await handle('gone@x.com'), { kind: 'prompted' });
+  await T.recordTour({ PORTAL_KV: kv }, 'other', await handle('a@x.com'), { kind: 'prompted' });
+  const people = await T.listTours({ PORTAL_KV: kv }, 'acme', ['a@x.com', 'b@x.com']);
+  is('tutorial: HQ names each person by their Portal Emails address, and says when one has left the list',
+     people.map((p) => [p.email, !!p.state.prompted]), [['a@x.com', true], ['b@x.com', false], [null, true]]);
+  is('tutorial: one client’s records never show under another', (await T.listTours({ PORTAL_KV: kv }, 'other', [])).length, 1);
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

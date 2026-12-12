@@ -94,3 +94,8 @@ export { planUpdate } from '../src/data/playbook-update';
 export { planSync, monthsAfter, changedMasters, recordOf } from '../src/data/playbook-sync';
 export { matchStep } from '../src/data/playbook-match';
 export { buildJob, runJob, undoJob, isJobId } from '../src/server/playbook-sync';
+
+// The tutorial: the registry, what is remembered about a person, and
+// the check that holds the registry and the anchors together.
+export * from '../src/data/tutorial';
+export { tourKey, tourOn, listTours, recordTour, readTour } from '../src/server/tour';

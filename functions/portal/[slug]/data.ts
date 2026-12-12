@@ -59,6 +59,8 @@ interface Env {
 
 
 
+import { readTour, tourOn, type TourEnv } from '../../../src/server/tour';
+
 export const onRequestGet: PagesFunction<Env> = async ({ request, env, params }) => {
   if (!env.NOTION_TOKEN) {
     console.error("portal: NOTION_TOKEN isn't set");
@@ -82,7 +84,16 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env, params })
         return [];
       })
     : [];
-  const viewerBlock = { role: viewer.role, ...(env.VAULT_DB ? { vault: true } : {}), ...(clients.length ? { clients } : {}) };
+  // The tutorial: whether it is on, and what this person has seen of
+  // it. A client's own session only. One of us looking at a client's
+  // portal is never prompted and never has anything recorded.
+  const tour = viewer.role === 'client' && tourOn(request, env as TourEnv, 'client')
+    ? await readTour(env as TourEnv, slug, viewer.who).then((s) => ({ prompted: !!s.prompted, seen: s.seen }))
+    : null;
+  const viewerBlock = {
+    role: viewer.role, ...(env.VAULT_DB ? { vault: true } : {}), ...(clients.length ? { clients } : {}),
+    ...(tour ? { tour } : {}),
+  };
 
   // Drafts and controls. Read per request and grafted on the way out,
   // never written into the cached body: the cache is keyed by client,

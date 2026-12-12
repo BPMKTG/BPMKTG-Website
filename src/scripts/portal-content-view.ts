@@ -203,6 +203,7 @@ export function createContentView(host: ContentViewHost): ContentView {
   function switchEl(): HTMLElement | null {
     if (!host.own) return null;
     const seg = el('div', 'pt-seg pt-sides');
+    seg.dataset.tour = 'content.sides';
     seg.setAttribute('role', 'group');
     seg.setAttribute('aria-label', 'Which content');
     const live = (c: PortalContentItem) => c.status !== 'Posted' && c.status !== 'Skipped';
@@ -224,6 +225,7 @@ export function createContentView(host: ContentViewHost): ContentView {
 
   function filterBar(all: PortalContentItem[]): HTMLElement {
     const row = el('div', 'pt-filters');
+    row.dataset.tour = 'content.campaigns.filters';
     row.setAttribute('role', 'group');
     row.setAttribute('aria-label', 'Filters');
     const pick = (key: keyof ContentFilters, label: string, opts: Array<[string, string]>) => {
@@ -476,10 +478,14 @@ export function createContentView(host: ContentViewHost): ContentView {
     const body = el('div', 'pt-conbody');
     body.dataset.tab = S.tab;
     if (S.tab === 'own' && host.own) {
-      body.appendChild(host.own.board().draw());
+      const own = host.own.board().draw();
+      own.dataset.tour = 'content.own.board';
+      body.appendChild(own);
     } else {
       body.appendChild(filterBar(all));
-      body.appendChild(campaignsEl(filtered()));
+      const lanes = campaignsEl(filtered());
+      lanes.dataset.tour = 'content.campaigns.lanes';
+      body.appendChild(lanes);
     }
     root.appendChild(body);
 

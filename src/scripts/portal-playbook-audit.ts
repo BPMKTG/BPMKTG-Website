@@ -77,6 +77,7 @@ function fileButtons(a: AuditInfo, downloadAs: string): HTMLElement {
 
 function cardShell(title: string, summary: string = AUDIT_SUMMARY): { card: HTMLElement; text: HTMLElement } {
   const card = el('section', 'pt-audit');
+  card.dataset.tour = 'playbooks.audit';
   card.dataset.playbookAudit = '1';
   const mark = el('div', 'pt-audit-mark');
   mark.appendChild(icon('playbook'));

@@ -516,6 +516,7 @@ export function createCalendar(H: CalendarHost) {
     }
 
     const grid = el('div');
+    grid.dataset.tour = 'calendar.grid';
     if (CAL.view === 'agenda') grid.appendChild(agendaView(visible));
     else if (CAL.view === 'week') grid.appendChild(weekView(visible));
     else grid.appendChild(monthView(visible));
@@ -562,6 +563,7 @@ export function createCalendar(H: CalendarHost) {
     bar.append(nav, today, label, el('span', 'pt-toolbar-spacer'));
 
     const seg = el('div', 'pt-seg');
+    seg.dataset.tour = 'calendar.views';
     seg.setAttribute('role', 'group');
     seg.setAttribute('aria-label', 'Calendar view');
     for (const [v, text] of [['month', 'Month'], ['week', 'Week'], ['agenda', 'Agenda']] as const) {
@@ -590,6 +592,7 @@ export function createCalendar(H: CalendarHost) {
     const row = el('div', 'pt-calrow');
 
     const tabs = el('div', 'pt-quick');
+    tabs.dataset.tour = 'calendar.quickViews';
     tabs.setAttribute('role', 'group');
     tabs.setAttribute('aria-label', 'Quick views');
     const on = activeQuick();
@@ -681,6 +684,7 @@ export function createCalendar(H: CalendarHost) {
       const t = el('button', 'pt-btn' + (CAL.tray ? ' pt-btn-on' : ''));
       t.type = 'button';
       t.setAttribute('aria-pressed', String(CAL.tray));
+      t.dataset.tour = 'calendar.trayToggle';
       t.appendChild(icon('folder'));
       t.appendChild(el('span', undefined, `Unscheduled · ${n}`));
       t.addEventListener('click', () => {
@@ -708,6 +712,7 @@ export function createCalendar(H: CalendarHost) {
   /** The five layers, all on by default. */
   function layerChips(): HTMLElement {
     const row = el('div', 'pt-layers');
+    row.dataset.tour = 'calendar.layers';
     row.setAttribute('role', 'group');
     row.setAttribute('aria-label', 'Calendar layers');
     for (const k of H.layers()) {
@@ -738,6 +743,7 @@ export function createCalendar(H: CalendarHost) {
    */
   function layerHelp(): HTMLElement {
     const d = el('details', 'pt-help') as HTMLDetailsElement;
+    d.dataset.tour = 'calendar.legend';
     const sum = el('summary', 'pt-help-sum');
     sum.setAttribute('aria-label', 'What the colours and outlines mean');
     sum.appendChild(el('span', undefined, '?'));

@@ -165,7 +165,7 @@ const NAV = [
           client whose portal is on. Built by the script, because what
           is in it depends on who is looking. */}
       <div class="pt-identity-wrap">
-        <button class="pt-identity pt-identity-btn" type="button" data-identity
+        <button class="pt-identity pt-identity-btn" type="button" data-identity data-tour="shell.account"
                 aria-haspopup="true" aria-expanded="false">
           <span class="pt-avatar" data-avatar aria-hidden="true"></span>
           <span class="pt-identity-text">
@@ -194,7 +194,7 @@ const NAV = [
     </div>
 
     <div class="pt-body">
-      <nav class="pt-sidebar" aria-label="Portal sections">
+      <nav class="pt-sidebar" aria-label="Portal sections" data-tour="shell.nav">
         {NAV.map((n) => (
           <a class="pt-nav-item" href={`#/${n.id}`} data-nav={n.id} hidden={n.id === 'vault'}>
             <svg aria-hidden="true"><use href={`#pt-i-${n.icon}`} /></svg>
@@ -220,7 +220,7 @@ const NAV = [
       </main>
     </div>
 
-    <nav class="pt-tabbar" aria-label="Portal sections">
+    <nav class="pt-tabbar" aria-label="Portal sections" data-tour="shell.nav">
       {NAV.map((n) => (
         <a class="pt-tab" href={`#/${n.id}`} data-tab={n.id} hidden={n.id === 'vault'}>
           <svg aria-hidden="true"><use href={`#pt-i-${n.icon}`} /></svg>
@@ -386,6 +386,8 @@ const NAV = [
     MONTHS,
   } from '../../scripts/portal-dom';
   import { DIRECT_EMAIL } from '../../config/cta';
+  import { TOUR_WORDS } from '../../data/tutorial';
+  import { createTour, type Tour } from '../../scripts/portal-tour';
 
   /* ── DOM helpers ───────────────────────────────
      In src/scripts/portal-dom.ts, because Blueprint HQ builds its
@@ -564,6 +566,57 @@ const NAV = [
 
     window.addEventListener('hashchange', route);
     route();
+    startTour();
+  }
+
+  /* ── the tutorial ─────────────────────────────────────────────
+     For a client only once it is switched on, which the server says
+     by sending their tutorial record. One of us looking at a client's
+     portal can always start it from the menu, to see what they see:
+     that is a preview, so nothing is recorded and the first-time
+     prompt never shows. */
+  let TOUR: Tour | null = null;
+
+  function startTour() {
+    const admin = VIEWER.role === 'admin';
+    const mine = admin ? null : VIEWER.tour ?? null;
+    if (!admin && !mine) return;
+    TOUR = createTour({
+      audience: 'client',
+      type: () => TYPE().id,
+      page: () => currentRoute().view,
+      pages: () => VIEWS.filter((v) => v !== 'vault' || vaultOn()),
+      label: (page) => q(`.pt-sidebar [data-nav="${page}"]`)?.textContent?.trim() || page,
+      go: (page) => { location.hash = `#/${page}`; },
+      // Playbooks and the Vault fetch what they show when first opened.
+      busy: (page) => qq(`[data-view="${page}"] .pt-pb-none, [data-view="${page}"] .pt-empty`)
+        .some((n) => /Loading/.test(n.textContent ?? '')),
+      record: admin ? null : (event) => {
+        void fetch(`/portal/${encodeURIComponent(SLUG)}/tour`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(event),
+          credentials: 'same-origin',
+          // The last event of a sitting is sent as the tab closes.
+          keepalive: true,
+        }).catch(() => { /* a tutorial that was not recorded is not an error to show */ });
+      },
+      seen: mine?.seen ?? [],
+      toast,
+    });
+    if (!mine || mine.prompted) return;
+    // The account says whether they have been asked. This browser
+    // remembers too, for the minute it can take a new record to be
+    // readable everywhere.
+    const key = `bp.tour.asked.${SLUG}`;
+    try { if (localStorage.getItem(key) === '1') return; } catch { /* private mode */ }
+    // Not on top of something a link opened for them.
+    if (currentRoute().detail) return;
+    window.setTimeout(() => {
+      if (!TOUR || TOUR.active() || q('[data-drawer]:not([hidden])') || q('[data-sheet]:not([hidden])')) return;
+      try { localStorage.setItem(key, '1'); } catch { /* private mode */ }
+      TOUR.prompt();
+    }, 700);
   }
 
   /* ── the avatar menu ──────────────────────────────────────────
@@ -643,6 +696,37 @@ const NAV = [
         notificationSheet({ url: `/portal/${encodeURIComponent(SLUG)}/push`, toast });
       });
       menu.appendChild(bell);
+    }
+
+    // The tutorial: this page's, and the whole of it.
+    if (TOUR) {
+      const tour = TOUR;
+      const words = TOUR_WORDS.client;
+      const item = (text: string, ic: string, mark: string, go: () => void, dot = false) => {
+        const b = el('button', 'pt-menu-item');
+        b.type = 'button';
+        b.setAttribute('role', 'menuitem');
+        b.dataset.tourMenu = mark;
+        b.appendChild(icon(ic));
+        b.appendChild(el('span', undefined, text));
+        if (dot) {
+          const d = el('span', 'pt-menu-dot');
+          d.dataset.tourNew = '1';
+          b.append(d, el('span', 'pt-visually-hidden', ' (new)'));
+        }
+        b.addEventListener('click', () => {
+          closeMenu();
+          q<HTMLButtonElement>('[data-identity]')?.focus();
+          go();
+        });
+        menu.appendChild(b);
+      };
+      // The dot: a step on this page they have never been shown. Not
+      // for one of us, who has no record to compare with.
+      item(words.menuPage, 'info', 'page', () => tour.startPage(),
+        VIEWER.role !== 'admin' && tour.unseenHere() > 0);
+      item(words.menuFull, 'play', 'full', () => tour.startFull());
+      menu.appendChild(el('div', 'pt-menu-rule'));
     }
 
     const out = el('button', 'pt-menu-item');
@@ -779,6 +863,7 @@ const NAV = [
     const term = termProgress(c.termStart, c.termEnd);
     if (term) {
       const wrap = el('div', 'pt-term');
+      wrap.dataset.tour = 'home.term';
       const row = el('div', 'pt-term-row');
       const label =
         term.state === 'before'
@@ -832,6 +917,7 @@ const NAV = [
         .filter((m) => typeof snap.metrics[m] === 'number');
       if (picks.length) {
         const grid = el('div', 'pt-grid pt-grid-4');
+        grid.dataset.tour = 'home.kpis';
         for (const m of picks) grid.appendChild(kpiCard(m, data.snapshots));
         root.appendChild(grid);
       }
@@ -892,6 +978,10 @@ const NAV = [
         emptyBody: 'Your calendar fills in as we build out the next run of content and moments.',
       }),
     );
+    // The two cards, named for the tutorial.
+    const [mine, ours] = Array.from(cols.children) as HTMLElement[];
+    if (mine) mine.dataset.tour = 'home.todos';
+    if (ours) ours.dataset.tour = 'home.comingUp';
     root.appendChild(cols);
   }
 
@@ -931,6 +1021,7 @@ const NAV = [
     if (!hasAny) return null;
 
     const card = el('section', 'pt-card pt-goals');
+    card.dataset.tour = 'home.goals';
     const head = el('div', 'pt-card-head');
     head.appendChild(el('h2', undefined, '90-day goals'));
     card.appendChild(head);
@@ -1189,6 +1280,7 @@ const NAV = [
     // on a phone to find the one button on the card.
     if (extra) {
       const bar = el('div', 'pt-todo-bar');
+      bar.dataset.tour = 'home.todos.add';
       bar.appendChild(extra.action);
       body.appendChild(bar);
     }
@@ -1364,6 +1456,7 @@ const NAV = [
       t.append(icon('plus'), el('span', undefined, 'Add a to-do'));
       t.addEventListener('click', () => TODOS.openAdd());
       const both = el('span', 'pt-cal-adds');
+      both.dataset.tour = 'calendar.adds';
       both.append(t, b);
       return both;
     },
@@ -3261,6 +3354,7 @@ const NAV = [
   function showsDetail(): HTMLElement {
     const wrap = el('div');
     const back = el('a', 'pt-back');
+    back.dataset.tour = 'reports.back';
     (back as HTMLAnchorElement).href = '#/reports';
     back.appendChild(icon('chev-left'));
     back.appendChild(el('span', undefined, 'All reports'));
@@ -3320,6 +3414,7 @@ const NAV = [
 
     /* header controls */
     const head = el('div', 'pt-rep-head');
+    head.dataset.tour = 'reports.snapshot';
     head.appendChild(selectField('Snapshot', SNAPS.map((s, i) => [String(i), snapLabel(s)]), String(REP.snapIndex), (v) => {
       REP.snapIndex = Number(v); showPlatform('');
     }));
@@ -3366,6 +3461,7 @@ const NAV = [
     /* growth score */
     if (typeof snap.growthScore === 'number') {
       const card = el('section', 'pt-card pt-score-card');
+      card.dataset.tour = 'reports.growthScore';
       const body = el('div', 'pt-card-body');
       const score = el('div', 'pt-score');
       score.appendChild(gauge(snap.growthScore, 40));
@@ -3411,11 +3507,14 @@ const NAV = [
         link.style.margin = '0';
         link.appendChild(el('span', undefined, 'Detail'));
         link.appendChild(icon('chev'));
+        // The first one stands for all of them in the tutorial.
+        if (!wrap.querySelector('[data-tour="reports.detailLink"]')) link.dataset.tour = 'reports.detailLink';
         h.appendChild(link);
       }
       wrap.appendChild(h);
 
       const grid = el('div', 'pt-grid pt-grid-4');
+      if (!wrap.querySelector('[data-tour="reports.platforms"]')) grid.dataset.tour = 'reports.platforms';
       for (const m of g.metrics) grid.appendChild(metricCard(m, snap, cmp, g.platform !== 'Other'));
       wrap.appendChild(grid);
     }
@@ -3491,6 +3590,7 @@ const NAV = [
     if (!rows.some((r) => r.pdf) && rows.length < 2) return null;
 
     const card = el('section', 'pt-card pt-docs');
+    card.dataset.tour = 'reports.documents';
     const head = el('div', 'pt-card-head');
     head.appendChild(el('h2', undefined, 'Documents'));
     head.appendChild(el('span', 'pt-card-note', 'Yours to keep'));
@@ -3921,6 +4021,7 @@ const NAV = [
     const text = (snap.summary ?? '').trim();
     if (!text) return null;
     const card = el('section', 'pt-card pt-mason');
+    card.dataset.tour = 'reports.fromMason';
     const head = el('div', 'pt-card-head');
     head.appendChild(el('h2', undefined, 'From Mason'));
     head.appendChild(el('span', 'pt-card-note', snapLabel(snap)));
@@ -3984,6 +4085,7 @@ const NAV = [
     wrap.appendChild(h);
 
     const grid = el('div', 'pt-grid pt-grid-4');
+    grid.dataset.tour = 'reports.headline';
     for (const c of cards) {
       const card = el('div', 'pt-kpi pt-headline');
       const label = el('span', 'pt-kpi-label');
@@ -4073,6 +4175,7 @@ const NAV = [
     const snap = SNAPS[REP.snapIndex];
 
     const back = el('a', 'pt-back');
+    back.dataset.tour = 'reports.back';
     (back as HTMLAnchorElement).href = '#/reports';
     back.appendChild(icon('chev-left'));
     back.appendChild(el('span', undefined, 'All reports'));
@@ -4099,9 +4202,11 @@ const NAV = [
 
     /* chart card */
     const card = el('section', 'pt-card');
+    card.dataset.tour = 'reports.detail.chart';
     const body = el('div', 'pt-card-body');
 
     const tabs = el('div', 'pt-tabs');
+    tabs.dataset.tour = 'reports.detail.tabs';
     tabs.setAttribute('role', 'tablist');
     for (const m of metrics) {
       const b = el('button', 'pt-tab-btn', displayMetricLabel(m));
@@ -4146,6 +4251,7 @@ const NAV = [
 
     /* table of every metric for this platform */
     const tcard = el('section', 'pt-card');
+    tcard.dataset.tour = 'reports.detail.table';
     tcard.style.marginTop = 'var(--pt-5)';
     const thead = el('div', 'pt-card-head');
     thead.appendChild(el('h2', undefined, 'Every metric'));
@@ -4354,15 +4460,15 @@ const NAV = [
     if (!root) return;
     clear(root);
 
-    const defs: Array<[string | null, string, string, string]> = [
-      [c.driveFolder, 'Drive folder', 'Everything we shoot and cut for you: raw files, finished edits, stills.', 'folder'],
+    const defs: Array<[string | null, string, string, string, string]> = [
+      [c.driveFolder, 'Drive folder', 'Everything we shoot and cut for you: raw files, finished edits, stills.', 'folder', 'files.drive'],
       // The Vault used to be a Google Sheet, linked here. It is a tab
       // of its own now, so the card leads there, and the old sheet is
       // only linked where the Vault is not set up.
       vaultOn()
-        ? [`#/vault`, 'Content Vault', 'Every photo and clip of yours, findable in seconds.', 'photo']
-        : [c.contentVault, 'Content Vault', 'Your captions, hooks and posting plan, in the sheet we both work from.', 'inbox'],
-      [c.roadmapLink, 'Roadmap', 'The plan for your term: what we are building, in what order, and why.', 'chart'],
+        ? [`#/vault`, 'Content Vault', 'Every photo and clip of yours, findable in seconds.', 'photo', 'files.vault']
+        : [c.contentVault, 'Content Vault', 'Your captions, hooks and posting plan, in the sheet we both work from.', 'inbox', 'files.vault'],
+      [c.roadmapLink, 'Roadmap', 'The plan for your term: what we are building, in what order, and why.', 'chart', 'files.roadmap'],
     ];
     const live = defs.filter(([url]) => !!url);
 
@@ -4381,8 +4487,9 @@ const NAV = [
 
     const grid = el('div', 'pt-grid pt-grid-2');
     if (BRIEF) grid.appendChild(briefCard(BRIEF));
-    for (const [url, title, desc, ic] of live) {
+    for (const [url, title, desc, ic, tour] of live) {
       const a = el('a', 'pt-file');
+      a.dataset.tour = tour;
       (a as HTMLAnchorElement).href = url!;
       // A link to another part of the portal stays in this window.
       if (!url!.startsWith('#')) {
@@ -4422,6 +4529,7 @@ const NAV = [
   function briefCard(brief: PortalBrief): HTMLElement {
     const link = brief.kind === 'link';
     const a = el('a', 'pt-file');
+    a.dataset.tour = 'files.brief';
     (a as HTMLAnchorElement).href = brief.url;
     // A new tab: the PDF opens in the browser's viewer and losing the
     // portal behind it is how people lose their place.

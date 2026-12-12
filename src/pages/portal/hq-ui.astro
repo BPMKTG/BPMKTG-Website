@@ -682,6 +682,7 @@ const NAV = [
     root.appendChild(calendarCard(c));
     root.appendChild(clientBoard(c.slug));
     root.appendChild(reportsCard(c));
+    root.appendChild(tutorialCard(c));
   }
 
   function cardShell(title: string): { card: HTMLElement; body: HTMLElement } {
@@ -1083,6 +1084,50 @@ const NAV = [
       list.appendChild(r);
     }
     body.appendChild(list);
+    return card;
+  }
+
+  /** Who at this client has done what with the tutorial. A person is
+   *  only a handle in the store, so the server matches each one to the
+   *  client's Portal Emails and this shows the address. */
+  function tutorialCard(c: CardClient): HTMLElement {
+    const { card, body } = cardShell('Tutorial');
+    card.dataset.tutorial = '1';
+    if (!c.slug) {
+      body.appendChild(el('p', 'hq-none', 'No portal slug on the client row.'));
+      return card;
+    }
+    const note = el('p', 'hq-none', 'Loading…');
+    body.appendChild(note);
+    void (async () => {
+      try {
+        const res = await fetch(`/portal/hq/tour?slug=${encodeURIComponent(c.slug!)}`, { credentials: 'same-origin' });
+        const got = await res.json() as {
+          ok: boolean; on: boolean; stored: boolean; total: number;
+          people: Array<{ who: string; email: string | null; prompted: string | null; seen: number; summary: string; last: { at: string } | null }>;
+        };
+        if (!res.ok || !got.ok) throw new Error('refused');
+        note.textContent = !got.on
+          ? 'The tutorial is switched off for clients, so nobody has been offered it.'
+          : !got.stored ? 'Nowhere to read the records from on this deployment.'
+          : !got.people.length ? 'Nobody is on this client\'s Portal Emails list.' : '';
+        if (!note.textContent) note.remove();
+        if (!got.people.length) return;
+        const list = el('div', 'hq-mini');
+        for (const p of got.people) {
+          const r = el('div', 'hq-mini-row');
+          r.dataset.tutorialPerson = p.who;
+          r.appendChild(el('span', 'hq-mini-t', p.email ?? `No longer on the list (${p.who.slice(0, 6)})`));
+          r.appendChild(el('span', 'hq-mini-k', `${p.summary} · ${p.seen} of ${got.total} steps seen`));
+          const when = p.last?.at ?? p.prompted;
+          r.appendChild(el('span', 'hq-mini-d', when ? shortDay(String(when).slice(0, 10)) : ''));
+          list.appendChild(r);
+        }
+        body.appendChild(list);
+      } catch {
+        note.textContent = 'The tutorial records did not load. Open this page again to retry.';
+      }
+    })();
     return card;
   }
 

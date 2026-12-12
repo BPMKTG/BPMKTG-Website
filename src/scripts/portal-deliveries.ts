@@ -197,6 +197,7 @@ export function createDeliveries(host: DeliveriesHost): (view: ContentViewApi) =
 
   function block(client: DeliveryClient, many: boolean): HTMLElement {
     const sec = el('section', 'pt-deliv');
+    sec.dataset.tour = 'content.deliveries';
     sec.dataset.deliveries = client.key;
     const tally = deliveryTally(client.deliveries);
     const head = el('div', 'pt-deliv-top');

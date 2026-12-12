@@ -229,13 +229,16 @@ export function mountVault(root: HTMLElement, o: VaultOptions): VaultMount {
   clear(root);
   root.classList.add('vt');
   const head = el('div', 'vt-head');
+  head.dataset.tour = 'vault.head';
   const notices = el('div', 'vt-notices');
   const views = el('div', 'pt-pillrow vt-views');
+  views.dataset.tour = 'vault.views';
   views.setAttribute('role', 'tablist');
   const tools = el('div', 'vt-tools');
   const filters = el('div', 'vt-filters');
   const count = el('div', 'vt-count');
   const body = el('div', 'vt-body');
+  body.dataset.tour = 'vault.body';
   const bar = el('div', 'vt-bar');
   bar.hidden = true;
   root.append(head, notices, views, tools, filters, count, body, bar);
@@ -428,6 +431,7 @@ export function mountVault(root: HTMLElement, o: VaultOptions): VaultMount {
   function drawTools(): void {
     clear(tools);
     const search = el('input', 'pt-input vt-search');
+    search.dataset.tour = 'vault.search';
     search.type = 'search';
     search.placeholder = 'Search names, moments, tags, notes';
     search.setAttribute('aria-label', 'Search the Vault');
@@ -437,6 +441,7 @@ export function mountVault(root: HTMLElement, o: VaultOptions): VaultMount {
     const n = extras();
     const f = button(`pt-btn pt-btn-sm${n ? ' pt-btn-on' : ''}`, n ? `Filters (${n})` : 'Filters', () => { filtersOpen = !filtersOpen; drawFilters(); });
     f.dataset.filters = '1';
+    f.dataset.tour = 'vault.filtersToggle';
     const pick = button(`pt-btn pt-btn-sm${picking ? ' pt-btn-on' : ''}`, picking ? 'Done' : 'Select', () => {
       picking = !picking;
       if (!picking) picked = [];
@@ -446,6 +451,7 @@ export function mountVault(root: HTMLElement, o: VaultOptions): VaultMount {
       drawBar();
     });
     pick.dataset.select = '1';
+    pick.dataset.tour = 'vault.select';
     tools.append(search, f, pick);
   }
 

@@ -1273,6 +1273,10 @@ export interface PortalViewer {
   /** The Content Vault is set up on this deployment. Without it the
    *  Vault tab is not drawn for a client. */
   vault?: boolean;
+  /** The tutorial, when it is switched on for clients: whether this
+   *  person has been offered it, and the steps they have been shown.
+   *  Absent for one of us, and while it is switched off. */
+  tour?: { prompted: boolean; seen: string[] };
 }
 
 /** A brief is either a PDF we hold or a link to one somebody else

@@ -110,6 +110,7 @@ export function createReviewStrip(host: ReviewHost): () => HTMLElement | null {
       .sort((a, b) => (a.postDate ?? '9999').localeCompare(b.postDate ?? '9999'));
     if (!waiting.length) return null;
     const sec = el('section', 'pt-reviewstrip');
+    sec.dataset.tour = 'content.review';
     sec.setAttribute('aria-label', 'Needs your review');
     const head = el('div', 'pt-reviewstrip-head');
     head.append(el('h2', undefined, 'Needs your review'),

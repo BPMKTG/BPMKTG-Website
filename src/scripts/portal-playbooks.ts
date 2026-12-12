@@ -78,6 +78,7 @@ function playbookPills(
   names: Array<{ name: string; count: number }>, current: string, pick: (name: string) => void,
 ): HTMLElement {
   const row = el('div', 'pt-pb-pills');
+  row.dataset.tour = 'playbooks.pills';
   row.setAttribute('role', 'tablist');
   row.setAttribute('aria-label', 'Playbooks');
   for (const p of names) {
@@ -1159,9 +1160,10 @@ export function createClientPlaybooks(host: ClientPlaybooksHost): { draw: (root:
     root.appendChild(bar);
     // What a playbook is for depends on what kind of client this is.
     // Absent means an artist's words, which are these.
-    root.appendChild(el('p', 'pt-sub pt-pb-intro', host.intro?.()
+    const intro = root.appendChild(el('p', 'pt-sub pt-pb-intro', host.intro?.()
       ?? ('How we plan a moment, step by step: what happens, how far ahead, and whether it is yours or ours. '
       + 'Anything we have agreed to do differently for you is already in here.')));
+    intro.dataset.tour = 'playbooks.intro';
 
     if (!playbooks) {
       root.appendChild(el('p', 'pt-pb-none', failed
@@ -1187,6 +1189,8 @@ export function createClientPlaybooks(host: ClientPlaybooksHost): { draw: (root:
 
     const pb = playbooks.find((p) => p.name === current)!;
     const wrap = el('div', 'pt-pb-timeline pt-pb-timeline-client');
+    wrap.dataset.tour = 'playbooks.timeline';
+    let firstAsk = false;
     for (const g of pb.phases) {
       const sec = el('section', 'pt-pb-phase');
       const h = el('div', 'pt-pb-phase-head');
@@ -1209,6 +1213,8 @@ export function createClientPlaybooks(host: ClientPlaybooksHost): { draw: (root:
         if (s.key) {
           const ask = el('button', 'pt-pb-act', 'Request a change');
           ask.type = 'button';
+          // The first one stands for all of them in the tutorial.
+          if (!firstAsk) { firstAsk = true; ask.dataset.tour = 'playbooks.request'; }
           ask.setAttribute('aria-label', `Request a change to ${s.title}`);
           ask.addEventListener('click', () => requestSheet(s));
           li.appendChild(ask);
@@ -1221,6 +1227,7 @@ export function createClientPlaybooks(host: ClientPlaybooksHost): { draw: (root:
     root.appendChild(wrap);
 
     const mine = el('section', 'pt-pb-panel pt-pb-requests');
+    mine.dataset.tour = 'playbooks.requests';
     const head = el('div', 'pt-pb-panel-head');
     head.append(el('h2', undefined, 'Changes you have asked for'),
                 el('span', 'pt-board-count pt-num', String(requests.length)));
