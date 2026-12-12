@@ -7105,21 +7105,26 @@ section('Pictures · shown whole or not at all');
       T.tourSteps('client', 'content', 'cheer-gym').some((s) => s.id === 'content.counter'),
       T.tourSteps('client', 'content', 'cheer-gym').some((s) => s.id === 'content.deliveries')],
      [true, false, false, true]);
-  const goals = T.tourStep('client', 'home.goals');
+  const adds = T.tourStep('client', 'calendar.adds');
   is('tutorial: a step can carry its own words for one client type, and falls back for the rest',
-     [T.tourText(goals, 'cheer-gym').body !== goals.body, T.tourText(goals, 'cheer-gym').title === goals.title,
-      T.tourText(goals, 'artist').body === goals.body], [true, true, true]);
+     [T.tourText(adds, 'cheer-gym').body.includes('competition'), T.tourText(adds, 'cheer-gym').title === adds.title,
+      T.tourText(adds, 'artist').body === adds.body, adds.body.includes('a show or a release')], [true, true, true, true]);
+  is('tutorial: every client step and the prompt are written, within the lengths that fit a phone',
+     [T.TOUR_STEPS.filter((s) => s.audience === 'client').every((s) => !T.isPlaceholder(s) && s.title.length <= 32 && s.body.length <= 180
+        && Object.values(s.byType ?? {}).every((b) => (b.title ?? '').length <= 32 && (b.body ?? '').length <= 180)),
+      T.isPlaceholder({ title: T.TOUR_WORDS.client.promptTitle, body: T.TOUR_WORDS.client.promptBody })], [true, false]);
+  is('tutorial check: the client switch could now be turned on', T.tourProblems(ids, { client: true, hq: false }), []);
 
   is('tutorial check: a matched list passes', T.tourProblems(ids), []);
   is('tutorial check: a step whose anchor is gone is named',
      T.tourProblems(ids.filter((i) => i !== 'home.todos')).some((p) => p.includes('home.todos')), true);
   is('tutorial check: an anchor with no step is named',
      T.tourProblems([...ids, 'home.mystery']), ['data-tour="home.mystery" has no step in the registry.']);
-  is('tutorial check: a switch turned on over placeholder words fails',
-     T.tourProblems(ids, { client: true, hq: false }).length > 0, true);
-  const written = T.TOUR_STEPS.map((s) => ({ ...s, title: 'A title', body: 'Real words.', byType: undefined }));
-  is('tutorial check: with every step written, only the prompt is left to write',
-     T.tourProblems(ids, { client: true, hq: false }, written).length, 1);
+  const unwritten = T.TOUR_STEPS.map((s, i) => (i === 2 ? { ...s, body: `${T.PLACEHOLDER}. Not written yet.` } : s));
+  is('tutorial check: a switch turned on over placeholder words fails, and names the step',
+     T.tourProblems(ids, { client: true, hq: false }, unwritten), [`The client tutorial is switched on but step ${T.TOUR_STEPS[2].id} is still placeholder text.`]);
+  is('tutorial check: the HQ switch is still refused, its prompt is not written',
+     T.tourProblems(ids, { client: false, hq: true }).length, 1);
 
   const ev = (b) => T.readTourEvent(b, 'client');
   is('tutorial: an event keeps only steps that are in the registry',
