@@ -61,7 +61,10 @@ export interface TourStep {
   byType?: Partial<Record<ClientTypeId, Partial<TourText>>>;
   /** Not part of the walkthrough: an "i" beside the feature only. */
   infoOnly?: boolean;
-  /** Gets an "i" beside the feature (Phase 2 draws them). */
+  /** Gets a small "i" beside the feature, which opens this step on
+   *  its own at any time. The icon sits in the feature's own heading
+   *  (the first heading inside the anchor), or in an element marked
+   *  data-tour-info inside it. A feature with neither gets no icon. */
   info?: boolean;
 }
 
@@ -107,15 +110,15 @@ export const TOUR_STEPS: TourStep[] = [
   c('home', 'home.term', 'Your term',
     'Where you are in your term with Blueprint: the month you are in, the dates, and how far through you are.'),
   c('home', 'home.goals', 'Your 90-day goals',
-    'What you are working toward this term and how close you are to each goal, with the days left.'),
+    'What you are working toward this term and how close you are to each goal, with the days left.', { info: true }),
   c('home', 'home.kpis', 'Your numbers',
     'Headline numbers from your latest report, with the change since the one before. Open any card for the detail in Reports.'),
   c('home', 'home.todos', 'Your to-dos',
-    'Everything that is on you in the next two weeks. Tick one off when it is done, or open it for the details.'),
+    'Everything that is on you in the next two weeks. Tick one off when it is done, or open it for the details.', { info: true }),
   c('home', 'home.todos.add', 'Add your own to-do',
     'Add anything you want to keep track of. A date, a moment and a note are optional. Blueprint can see it too.'),
   c('home', 'home.comingUp', 'Coming up from Blueprint',
-    'What Blueprint is working on for you in the next two weeks, so you always know what is on the way.'),
+    'What Blueprint is working on for you in the next two weeks, so you always know what is on the way.', { info: true }),
   c('home', 'shell.account', 'Your menu',
     'Turn on notifications, replay this tutorial for any page, or log out.'),
 
@@ -137,11 +140,11 @@ export const TOUR_STEPS: TourStep[] = [
 
   /* ── Content ───────────────────────────────────────────────── */
   c('content', 'content.review', 'Needs your review',
-    'Cuts that are waiting on you. Watch each one, then Approve it or Request changes with a note on what to fix.'),
+    'Cuts that are waiting on you. Watch each one, then Approve it or Request changes with a note on what to fix.', { info: true }),
   c('content', 'content.counter', 'This month\'s pieces',
     'How many pieces Blueprint is making for you this month and how many are live. Open it to see each one.', { types: ['artist'] }),
   c('content', 'content.deliveries', 'What we are finishing',
-    'Every delivery for each competition and how far along it is, from To shoot through to Delivered.', { types: ['cheer-gym'] }),
+    'Every delivery for each competition and how far along it is, from To shoot through to Delivered.', { types: ['cheer-gym'], info: true }),
   c('content', 'content.sides', 'Two sides of Content',
     'My Content is your own ideas and posts. Campaigns is what Blueprint makes for each moment. This tutorial covers My Content first, then Campaigns.'),
   c('content', 'content.own.views', 'Ideas, Pipeline, Posted',
@@ -157,7 +160,7 @@ export const TOUR_STEPS: TourStep[] = [
 
   /* ── Vault ─────────────────────────────────────────────────── */
   c('vault', 'vault.head', 'Your Content Vault',
-    'Every photo and clip you own, in one place. It stays in step with your Drive folder.'),
+    'Every photo and clip you own, in one place. It stays in step with your Drive folder.', { info: true }),
   c('vault', 'vault.views', 'Ways to browse',
     'Shortcuts into your files, like Keepers, Never posted and Vertical video. By moment groups files by the moment they came from.'),
   c('vault', 'vault.search', 'Search',
@@ -173,7 +176,7 @@ export const TOUR_STEPS: TourStep[] = [
   c('playbooks', 'playbooks.intro', 'What a playbook is',
     'A playbook is the step-by-step plan Blueprint runs for a kind of moment, like a release or a show. This tab shows yours.', { byType: { 'cheer-gym': { body: 'A playbook is the step-by-step plan Blueprint runs for a kind of moment, like a competition or a showcase. This tab shows yours.' } } }),
   c('playbooks', 'playbooks.audit', 'The Playbook Audit',
-    'The thinking behind your playbooks and why they are built this way. View it here or download it.'),
+    'The thinking behind your playbooks and why they are built this way. View it here or download it.', { info: true }),
   c('playbooks', 'playbooks.pills', 'Pick a playbook',
     'Choose a playbook to read it. The number is how many steps it has.'),
   c('playbooks', 'playbooks.timeline', 'The steps',
@@ -181,15 +184,15 @@ export const TOUR_STEPS: TourStep[] = [
   c('playbooks', 'playbooks.request', 'Request a change',
     'Want a step done differently? Tell Blueprint what you would change. Nothing changes until it is approved.'),
   c('playbooks', 'playbooks.requests', 'Your requests',
-    'Every change you have asked for and where it stands: waiting, approved or declined.'),
+    'Every change you have asked for and where it stands: waiting, approved or declined.', { info: true }),
 
   /* ── Reports ───────────────────────────────────────────────── */
   c('reports', 'reports.snapshot', 'Pick a month',
     'Choose which report to look at and what to compare it with. It starts on your latest month against the one before.'),
   c('reports', 'reports.documents', 'Yours to keep',
-    'Your reports and growth audits as PDFs you can open and keep.'),
+    'Your reports and growth audits as PDFs you can open and keep.', { info: true }),
   c('reports', 'reports.fromMason', 'From Mason',
-    'A written note on the month in plain words: what went well and what to watch.'),
+    'A written note on the month in plain words: what went well and what to watch.', { info: true }),
   c('reports', 'reports.headline', 'The headline',
     'The numbers that matter most, each with the change since the report you are comparing to.'),
   c('reports', 'reports.growthScore', 'Growth score',
@@ -229,6 +232,12 @@ export const tourStep = (audience: TourAudience, id: string): TourStep | null =>
  *  order. Whether each is really on the page is the engine's to find. */
 export function tourSteps(audience: TourAudience, page: string, type?: ClientTypeId | null): TourStep[] {
   return TOUR_STEPS.filter((s) => s.audience === audience && s.page === page && !s.infoOnly
+    && (!s.types || !type || s.types.includes(type)));
+}
+
+/** The steps that carry an "i" beside their feature. */
+export function tourInfoSteps(audience: TourAudience, type?: ClientTypeId | null): TourStep[] {
+  return TOUR_STEPS.filter((s) => s.audience === audience && s.info
     && (!s.types || !type || s.types.includes(type)));
 }
 

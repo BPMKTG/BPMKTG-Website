@@ -611,6 +611,8 @@ const NAV = [
       seen: mine?.seen ?? [],
       toast,
     });
+    const main = q('.pt-main');
+    if (main) TOUR.watch(main);
     if (!mine || mine.prompted) return;
     // The account says whether they have been asked. This browser
     // remembers too, for the minute it can take a new record to be

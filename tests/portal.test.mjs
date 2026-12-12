@@ -7111,6 +7111,12 @@ section('Pictures · shown whole or not at all');
      ['content.review', 'content.counter', 'content.sides', 'content.own.views [own]', 'content.own.newIdea [own]',
       'content.own.board [own]', 'content.campaigns.filters [campaigns]', 'content.campaigns.lanes [campaigns]']);
   is('tutorial: no other tab has sides', T.TOUR_STEPS.filter((s) => s.side && s.page !== 'content').length, 0);
+  is('tutorial: the features that carry an "i"',
+     T.tourInfoSteps('client', 'artist').map((s) => s.id),
+     ['home.goals', 'home.todos', 'home.comingUp', 'content.review', 'vault.head', 'playbooks.audit', 'playbooks.requests',
+      'reports.documents', 'reports.fromMason']);
+  is('tutorial: a gym gets the deliveries "i" as well',
+     T.tourInfoSteps('client', 'cheer-gym').some((s) => s.id === 'content.deliveries'), true);
   const adds = T.tourStep('client', 'calendar.adds');
   is('tutorial: a step can carry its own words for one client type, and falls back for the rest',
      [T.tourText(adds, 'cheer-gym').body.includes('competition'), T.tourText(adds, 'cheer-gym').title === adds.title,

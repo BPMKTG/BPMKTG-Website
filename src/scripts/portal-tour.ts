@@ -19,7 +19,7 @@
 
 import type { ClientTypeId } from '../data/client-types';
 import {
-  TOUR_WORDS, tourStep, tourSteps, tourText,
+  TOUR_WORDS, tourInfoSteps, tourStep, tourSteps, tourText,
   type TourAudience, type TourMode, type TourStep,
 } from '../data/tutorial';
 import { el, icon } from './portal-dom';
@@ -68,6 +68,9 @@ export interface Tour {
   unseenHere: () => number;
   /** One step on its own, with no counter and no Next. */
   showOne: (id: string) => void;
+  /** Keep an "i" beside every feature flagged for one, inside this
+   *  part of the page, however often it is redrawn. */
+  watch: (root: HTMLElement) => void;
   active: () => boolean;
   stop: () => void;
 }
@@ -289,6 +292,15 @@ export function createTour(host: TourHost): Tour {
     if (!target || !box) return;
     const fixed = isFixed(target);
     if (fixed) return;
+    // An "i" was tapped beside it: it is already where they are
+    // looking, so the page stays put unless the sheet would cover it.
+    if (run?.mode === 'one') {
+      if (!window.matchMedia(PHONE).matches) return;
+      const at = target.getBoundingClientRect();
+      const room = window.innerHeight - box.offsetHeight - GAP;
+      if (at.top > room - 44 || at.top < topbar()) window.scrollBy(0, at.top - (topbar() + GAP));
+      return;
+    }
     target.scrollIntoView({ block: 'center', inline: 'center', behavior: 'auto' });
     if (!window.matchMedia(PHONE).matches) return;
     // On a phone the sheet covers the bottom of the screen: the
@@ -509,6 +521,53 @@ export function createTour(host: TourHost): Tour {
     begin('one', host.page(), [step]);
   }
 
+  /* ── the "i" beside a feature ────────────────────────────────── */
+
+  const SLOT = 'h1, h2, h3';
+  const inControl = (n: Element): boolean => !!n.closest('a, button, summary');
+
+  /** Where a feature's icon goes: a place marked for it, else the
+   *  feature's own heading. Never inside a link or a button. */
+  function slotOf(anchor: HTMLElement): HTMLElement | null {
+    const marked = anchor.querySelector<HTMLElement>('[data-tour-info]');
+    if (marked) return marked;
+    for (const h of anchor.querySelectorAll<HTMLElement>(SLOT)) if (!inControl(h)) return h;
+    return null;
+  }
+
+  function decorate(root: HTMLElement) {
+    for (const step of tourInfoSteps(host.audience, host.type())) {
+      for (const anchor of root.querySelectorAll<HTMLElement>(`[data-tour="${step.id}"]`)) {
+        const slot = slotOf(anchor);
+        if (!slot || slot.querySelector('.pt-tour-i')) continue;
+        const b = el('button', 'pt-tour-i');
+        b.type = 'button';
+        b.dataset.tourI = step.id;
+        b.setAttribute('aria-label', `About: ${tourText(step, host.type()).title}`);
+        b.appendChild(icon('info'));
+        b.addEventListener('click', (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          showOne(step.id);
+        });
+        slot.appendChild(b);
+      }
+    }
+  }
+
+  function watch(root: HTMLElement) {
+    let queued = false;
+    const run = () => { queued = false; decorate(root); };
+    // Nearly every part of the portal is drawn again after a save, so
+    // the icons are put back whenever the page changes under them.
+    new MutationObserver(() => {
+      if (queued) return;
+      queued = true;
+      window.requestAnimationFrame(run);
+    }).observe(root, { childList: true, subtree: true });
+    decorate(root);
+  }
+
   function unseenHere(): number {
     return available(host.page()).filter((s) => !seen.has(s.id)).length;
   }
@@ -557,5 +616,5 @@ export function createTour(host: TourHost): Tour {
     card.focus({ preventScroll: true });
   }
 
-  return { startPage, startFull, prompt, unseenHere, showOne, active: () => !!run, stop };
+  return { startPage, startFull, prompt, unseenHere, showOne, watch, active: () => !!run, stop };
 }
