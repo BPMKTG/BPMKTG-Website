@@ -591,6 +591,13 @@ const NAV = [
       // Playbooks and the Vault fetch what they show when first opened.
       busy: (page) => qq(`[data-view="${page}"] .pt-pb-none, [data-view="${page}"] .pt-empty`)
         .some((n) => /Loading/.test(n.textContent ?? '')),
+      // Content has two sides. A step that names one is shown on it.
+      sides: {
+        current: (page) => (page === 'content' ? conView().api.tab() : null),
+        has: (page, side) => page === 'content' && (side === 'own' || side === 'campaigns'),
+        set: (page, side) => { if (page === 'content') conView().api.setTab(side === 'campaigns' ? 'campaigns' : 'own'); },
+        label: (side) => (side === 'campaigns' ? 'Campaigns' : 'My Content'),
+      },
       record: admin ? null : (event) => {
         void fetch(`/portal/${encodeURIComponent(SLUG)}/tour`, {
           method: 'POST',
@@ -1973,6 +1980,9 @@ const NAV = [
   /** The sticky button a thumb can always reach. */
   function newIdeaFab(): HTMLElement {
     const b = el('button', 'pt-fab');
+    // The same step as the toolbar's New idea: on a phone this is the
+    // button that is showing.
+    b.dataset.tour = 'content.own.newIdea';
     b.type = 'button';
     b.setAttribute('aria-label', 'New idea');
     b.appendChild(icon('plus'));

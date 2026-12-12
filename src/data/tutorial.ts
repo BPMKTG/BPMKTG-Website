@@ -50,6 +50,10 @@ export interface TourStep {
   page: string;
   title: string;
   body: string;
+  /** The side of its tab it lives on, where a tab has two (Content:
+   *  'own' or 'campaigns'). The tutorial switches to that side itself
+   *  before showing the step, and switches back when it ends. */
+  side?: string;
   /** Only these client types get it. Absent means every type. */
   types?: ClientTypeId[];
   /** Different words for one client type. Whatever is left out falls
@@ -139,17 +143,17 @@ export const TOUR_STEPS: TourStep[] = [
   c('content', 'content.deliveries', 'What we are finishing',
     'Every delivery for each competition and how far along it is, from To shoot through to Delivered.', { types: ['cheer-gym'] }),
   c('content', 'content.sides', 'Two sides of Content',
-    'My Content is your own ideas and posts. Campaigns is what Blueprint makes for each moment. Switch here, then replay this page\'s tutorial to see the other side.'),
+    'My Content is your own ideas and posts. Campaigns is what Blueprint makes for each moment. This tutorial covers My Content first, then Campaigns.'),
   c('content', 'content.own.views', 'Ideas, Pipeline, Posted',
-    'Ideas is where everything starts. Pipeline follows a piece from planned to posted. Posted is your archive.'),
+    'Ideas is where everything starts. Pipeline follows a piece from planned to posted. Posted is your archive.', { side: 'own' }),
   c('content', 'content.own.newIdea', 'New idea',
-    'Capture an idea as soon as you have it. Give it a title and a bucket. Dates are optional.'),
+    'Capture an idea as soon as you have it. Give it a title and a bucket. Dates are optional.', { side: 'own' }),
   c('content', 'content.own.board', 'Your board',
-    'Open a card for everything about that piece. On a computer, drag cards between columns. On a phone, use Move to.'),
+    'Open a card for everything about that piece. On a computer, drag cards between columns. On a phone, use Move to.', { side: 'own' }),
   c('content', 'content.campaigns.filters', 'Find a piece',
-    'Narrow the board by media, who it is waiting on, who posts it, moment or month. Or search by title.'),
+    'Narrow the board by media, who it is waiting on, who posts it, moment or month. Or search by title.', { side: 'campaigns' }),
   c('content', 'content.campaigns.lanes', 'One lane per moment',
-    'Each moment has its own lane. Its pieces move through five stages: Plan, Make, Review, Ready and Posted.'),
+    'Each moment has its own lane. Its pieces move through five stages: Plan, Make, Review, Ready and Posted.', { side: 'campaigns' }),
 
   /* ── Vault ─────────────────────────────────────────────────── */
   c('vault', 'vault.head', 'Your Content Vault',

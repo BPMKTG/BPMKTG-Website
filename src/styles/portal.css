@@ -4707,6 +4707,11 @@ div.pt-pb-step-editing { border: 1px solid var(--pt-line); border-radius: var(--
   padding: 3px 9px; border-radius: var(--pt-r-pill);
   font-variant-numeric: tabular-nums;
 }
+.pt-tour-side {
+  margin-left: var(--pt-2); font-size: 12px; font-weight: 600;
+  color: var(--pt-ink-2); background: var(--pt-tint-slate);
+  padding: 3px 9px; border-radius: var(--pt-r-pill);
+}
 .pt-tour-x {
   display: inline-flex; align-items: center; justify-content: center;
   width: 36px; height: 36px; margin: -6px -8px -6px 0;

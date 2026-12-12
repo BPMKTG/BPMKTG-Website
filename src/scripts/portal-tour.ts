@@ -39,6 +39,16 @@ export interface TourHost {
   /** Is this tab still fetching what it shows? Its steps are not
    *  counted until it has finished. */
   busy?: (page: string) => boolean;
+  /** A tab with two sides (Content). The tutorial switches side for a
+   *  step that names one, and puts the person back where they were. */
+  sides?: {
+    /** The side showing on this tab, or null when it has none. */
+    current: (page: string) => string | null;
+    has: (page: string, side: string) => boolean;
+    set: (page: string, side: string) => void;
+    /** The side's name as its own switch says it. */
+    label: (side: string) => string;
+  };
   /** Remember an event. Null means a preview: nothing is recorded. */
   record: ((event: Record<string, unknown>) => void) | null;
   /** The steps this person has already been shown. */
@@ -86,6 +96,9 @@ export function createTour(host: TourHost): Tour {
     list: TourStep[];
     i: number;
     back: HTMLElement | null;
+    /** The side they were on when the tutorial reached a tab with
+     *  two, to be put back when it leaves that tab. */
+    home: { page: string; side: string } | null;
   } = null;
 
   let shade: HTMLElement | null = null;
@@ -96,8 +109,55 @@ export function createTour(host: TourHost): Tour {
   /** A change of tab the tutorial itself asked for. */
   let ours = false;
 
+  /** A step on the side that is not showing cannot be looked for
+   *  without switching to it. */
+  const elsewhere = (s: TourStep): boolean => {
+    if (!s.side || !host.sides) return false;
+    const now = host.sides.current(s.page);
+    return now !== null && now !== s.side;
+  };
+
+  /** The steps on the page as it stands, without touching it. A step
+   *  on the other side counts when that side exists. This is what the
+   *  "New" dot goes by. */
   const available = (page: string): TourStep[] =>
-    tourSteps(host.audience, page, host.type()).filter((s) => !!find(s.id));
+    tourSteps(host.audience, page, host.type())
+      .filter((s) => (elsewhere(s) ? host.sides!.has(page, s.side!) : !!find(s.id)));
+
+  /** The steps a walkthrough of this tab will show, both sides of it.
+   *  Each side is looked at once, so the count is right from 1, and
+   *  the tab is left on the side it was on. */
+  function gather(page: string): TourStep[] {
+    const steps = tourSteps(host.audience, page, host.type());
+    const sides = host.sides;
+    const start = sides?.current(page) ?? null;
+    const names = [...new Set(steps.map((s) => s.side).filter((x): x is string => !!x))];
+    if (!sides || start === null || !names.length) return steps.filter((s) => !!find(s.id));
+    const ok = new Set<string>();
+    for (const s of steps) if (!s.side && find(s.id)) ok.add(s.id);
+    for (const name of names) {
+      if (!sides.has(page, name)) continue;
+      if (sides.current(page) !== name) sides.set(page, name);
+      for (const s of steps) if (s.side === name && find(s.id)) ok.add(s.id);
+    }
+    if (sides.current(page) !== start) sides.set(page, start);
+    return steps.filter((s) => ok.has(s.id));
+  }
+
+  /** Where they were, before the tutorial moves them. */
+  function noteHome(page: string) {
+    if (!run) return;
+    const side = host.sides?.current(page) ?? null;
+    run.home = side === null ? null : { page, side };
+  }
+
+  /** Back on the side they started on. */
+  function goHome() {
+    const home = run?.home;
+    if (!home || !host.sides) return;
+    run!.home = null;
+    if (host.page() === home.page && host.sides.current(home.page) !== home.side) host.sides.set(home.page, home.side);
+  }
 
   const send = (event: Record<string, unknown>) => { try { host.record?.(event); } catch { /* never the page's problem */ } };
   const takeFresh = (): string[] => { const out = fresh; fresh = []; return out; };
@@ -159,8 +219,14 @@ export function createTour(host: TourHost): Tour {
 
   function show(i: number) {
     if (!run || !box) return;
+    // The step's own side first: it cannot be found on the other one.
+    const want = run.list[i];
+    if (want?.side && host.sides && host.sides.has(want.page, want.side)
+      && host.sides.current(want.page) !== want.side) host.sides.set(want.page, want.side);
     // Drop any step whose feature has gone since the count was made.
-    run.list = run.list.filter((s, at) => at < i || !!find(s.id));
+    // One on the side that is not showing is kept: it was counted
+    // when that side was looked at, and is looked for again on arrival.
+    run.list = run.list.filter((s, at) => at < i || elsewhere(s) || !!find(s.id));
     if (i >= run.list.length) {
       if (!run.list.length) { end('finish'); return; }
       i = run.list.length - 1;
@@ -177,6 +243,13 @@ export function createTour(host: TourHost): Tour {
       count.setAttribute('aria-label', `Step ${i + 1} of ${run.list.length}`);
       count.dataset.tourCount = '1';
       head.appendChild(count);
+    }
+    // Which side of the tab this step is on, so the switch that just
+    // happened behind the box is not a surprise.
+    if (step.side && host.sides) {
+      const side = el('span', 'pt-tour-side', host.sides.label(step.side));
+      side.dataset.tourSide = step.side;
+      head.appendChild(side);
     }
     head.appendChild(el('span', 'pt-tour-spacer'));
     const x = button('pt-tour-x', '', () => end('exit'));
@@ -325,6 +398,7 @@ export function createTour(host: TourHost): Tour {
   /** The tab was closed in the middle of it. */
   function onLeave() {
     if (run && run.mode !== 'one') report('exit');
+    goHome();
   }
 
   /* ── starting, moving on, stopping ───────────────────────────── */
@@ -345,6 +419,7 @@ export function createTour(host: TourHost): Tour {
   function end(kind: 'exit' | 'finish') {
     if (!run) { teardown(); return; }
     report(kind);
+    goHome();
     const back = run.back;
     run = null;
     teardown();
@@ -356,7 +431,8 @@ export function createTour(host: TourHost): Tour {
   function begin(mode: TourMode | 'one', page: string, list: TourStep[]) {
     const back = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     if (run) end('exit');
-    run = { mode, page, list, i: 0, back };
+    run = { mode, page, list, i: 0, back, home: null };
+    noteHome(page);
     build();
     if (mode !== 'one') send({ event: 'start', mode, page });
     show(0);
@@ -364,7 +440,7 @@ export function createTour(host: TourHost): Tour {
 
   function startPage() {
     const page = host.page();
-    const list = available(page);
+    const list = gather(page);
     if (!list.length) { host.toast(words.none); return; }
     begin('page', page, list);
   }
@@ -374,7 +450,7 @@ export function createTour(host: TourHost): Tour {
     if (!first) return;
     const back = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     if (run) end('exit');
-    run = { mode: 'full', page: first, list: [], i: 0, back };
+    run = { mode: 'full', page: first, list: [], i: 0, back, home: null };
     build();
     send({ event: 'start', mode: 'full', page: first });
     openPage(first);
@@ -386,6 +462,7 @@ export function createTour(host: TourHost): Tour {
    *  nothing to explain is passed over. */
   function openPage(page: string) {
     if (!run || !box || !ring) return;
+    goHome();
     run.page = page;
     run.list = [];
     box.hidden = true;
@@ -404,6 +481,11 @@ export function createTour(host: TourHost): Tour {
       // loading: that is the page as it is going to be.
       if (same >= 3 || tries > 50) {
         waiting = 0;
+        // Now that the tab is drawn: both of its sides, counted once.
+        noteHome(page);
+        const all = gather(page);
+        list.length = 0;
+        list.push(...all);
         if (!list.length) {
           const pages = host.pages();
           const next = pages[pages.indexOf(page) + 1];

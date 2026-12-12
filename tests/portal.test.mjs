@@ -7105,6 +7105,11 @@ section('Pictures · shown whole or not at all');
       T.tourSteps('client', 'content', 'cheer-gym').some((s) => s.id === 'content.counter'),
       T.tourSteps('client', 'content', 'cheer-gym').some((s) => s.id === 'content.deliveries')],
      [true, false, false, true]);
+  is('tutorial: Content is one pass over both sides, My Content before Campaigns',
+     T.tourSteps('client', 'content', 'artist').map((s) => `${s.id}${s.side ? ` [${s.side}]` : ''}`),
+     ['content.review', 'content.counter', 'content.sides', 'content.own.views [own]', 'content.own.newIdea [own]',
+      'content.own.board [own]', 'content.campaigns.filters [campaigns]', 'content.campaigns.lanes [campaigns]']);
+  is('tutorial: no other tab has sides', T.TOUR_STEPS.filter((s) => s.side && s.page !== 'content').length, 0);
   const adds = T.tourStep('client', 'calendar.adds');
   is('tutorial: a step can carry its own words for one client type, and falls back for the rest',
      [T.tourText(adds, 'cheer-gym').body.includes('competition'), T.tourText(adds, 'cheer-gym').title === adds.title,
