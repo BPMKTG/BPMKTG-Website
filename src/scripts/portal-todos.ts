@@ -56,7 +56,17 @@ export interface Todos {
   tally: (now?: Date) => { all: number; done: number };
   row: (todo: PortalTodo) => HTMLLIElement;
   addButton: () => HTMLButtonElement;
-  openAdd: () => void;
+  /** The add sheet. With a day, the due date starts on it: the
+   *  calendar's "+" on that day. */
+  openAdd: (due?: string) => void;
+  /** The tick box alone, for a chip on the calendar. */
+  box: (todo: PortalTodo) => HTMLButtonElement;
+  /** Open one: to edit where this person may, to read where not. */
+  open: (todo: PortalTodo) => void;
+  /** May this person change its date? */
+  canMove: (todo: PortalTodo) => boolean;
+  /** Put it on another day: a drag on the calendar. */
+  move: (todo: PortalTodo, due: string) => Promise<boolean>;
 }
 
 const norm = (id: string) => id.replace(/-/g, '').toLowerCase();
@@ -283,7 +293,7 @@ export function createTodos(host: TodosHost): Todos {
 
   /* ── the sheet: add, edit, or read ──────────────────────────── */
 
-  function fields(form: HTMLFormElement, todo: PortalTodo | null) {
+  function fields(form: HTMLFormElement, todo: PortalTodo | null, startDue = '') {
     const text = el('input', 'pt-input') as HTMLInputElement;
     text.type = 'text';
     text.maxLength = TODO_TEXT_MAX;
@@ -304,7 +314,7 @@ export function createTodos(host: TodosHost): Todos {
 
     const due = el('input', 'pt-input') as HTMLInputElement;
     due.type = 'date';
-    due.value = todo?.due ?? '';
+    due.value = todo?.due ?? startDue;
     const dueWrap = sheetField('Due date', due);
     dueWrap.appendChild(el('p', 'pt-sheet-note', 'Optional. With no date it sits at the top as Anytime.'));
     form.appendChild(dueWrap);
@@ -349,9 +359,9 @@ export function createTodos(host: TodosHost): Todos {
     };
   }
 
-  function openAdd(): void {
+  function openAdd(startDue = ''): void {
     openSheet('Add a to-do', (form, close) => {
-      const f = fields(form, null);
+      const f = fields(form, null, startDue);
       const foot = el('div', 'pt-sheet-foot');
       const save = el('button', 'pt-btn pt-btn-primary', 'Add to-do') as HTMLButtonElement;
       save.type = 'submit';
@@ -452,7 +462,7 @@ export function createTodos(host: TodosHost): Todos {
     b.type = 'button';
     b.appendChild(icon('plus'));
     b.appendChild(el('span', undefined, 'Add a to-do'));
-    b.addEventListener('click', openAdd);
+    b.addEventListener('click', () => openAdd());
     return b;
   }
 
@@ -477,5 +487,13 @@ export function createTodos(host: TodosHost): Todos {
     row,
     addButton,
     openAdd,
+    box,
+    open: openEdit,
+    canMove: (todo) => !PENDING.has(todo.id) && canEditTodo(todo, host.role()),
+    move: (todo, due) => {
+      if (PENDING.has(todo.id) || !canEditTodo(todo, host.role())) return Promise.resolve(false);
+      if (todo.due === due) return Promise.resolve(true);
+      return change(todo, { due }, 'Moved');
+    },
   };
 }

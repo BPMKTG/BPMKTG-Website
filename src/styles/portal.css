@@ -4672,3 +4672,7 @@ div.pt-pb-step-editing { border: 1px solid var(--pt-line); border-radius: var(--
 .pt-sync-progress-label { margin: var(--pt-3) 0 var(--pt-2); font-size: .86rem; font-weight: 600; color: var(--pt-ink); }
 .pt-sync-acts { display: flex; flex-wrap: wrap; gap: var(--pt-2); margin: var(--pt-3) 0; }
 @media (max-width: 560px) { .pt-sync-banner { flex-direction: column; align-items: stretch; } }
+
+/* The calendar's two adds, side by side: a to-do of the client's own,
+   and a moment. */
+.pt-cal-adds { display: inline-flex; flex-wrap: wrap; gap: var(--pt-2); }

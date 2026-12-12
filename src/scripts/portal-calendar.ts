@@ -48,6 +48,9 @@ import {
 export type CalRow = PortalCalendarItem & {
   content?: PortalContentItem;
   contentRole?: 'post' | 'film';
+  /** A to-do somebody typed in, shown on its due date. The screen
+   *  says what it is; here it is a row like any other. */
+  todo?: unknown;
 };
 
 /** A client, when the calendar is showing more than one. The colour is

@@ -7076,5 +7076,20 @@ section('Pictures · shown whole or not at all');
      [ui.split('whySaveFailed()}').length - 1 >= 6, ui.includes("row is unchanged.`") && !ui.includes("That did not save. ${r.clientName}")], [true, true]);
 }
 
+/* ── added to-dos on the client's calendar ─────────────────────── */
+{
+  const { readFileSync } = await import('node:fs');
+  const page = readFileSync(new URL('../src/pages/portal/index.astro', import.meta.url), 'utf8');
+  const rows = page.slice(page.indexOf('function todoRows()'), page.indexOf('function contentRow('));
+  is('calendar to-dos: only dated ones, always the client’s own, never content',
+     [rows.includes('.filter((t) => !!t.due)'), rows.includes("owner: 'Client'"), rows.includes("type: 'Admin'"), /content:/.test(rows)], [true, true, true, false]);
+  const day = page.slice(page.indexOf('dayAction: (day) => {'), page.indexOf('tickBox:'));
+  is('calendar to-dos: the "+" on a day opens the to-do sheet and nothing else',
+     [day.includes('TODOS.openAdd(iso)'), /planEvent|createStep|\/step|\/content/.test(day.slice(0, day.indexOf('return b;')))], [true, false]);
+  const add = readFileSync(new URL('../functions/portal/[slug]/todos/index.ts', import.meta.url), 'utf8');
+  is('calendar to-dos: the server makes a to-do from the cleaned fields and says who added it from the session',
+     [add.includes('readTodoPatch(ctx.body, true)'), add.includes('todoParty(ctx.viewer.role)')], [true, true]);
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

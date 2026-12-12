@@ -428,8 +428,20 @@ const NAV = [
       .map((it) => ({ id: it.id as string, title: it.title, date: it.date, kind: momentKind(it) })),
     toast,
     undoToast,
-    changed: () => { if (DATA) renderHome(DATA); },
+    // An added to-do with a date is on the calendar too, so a change
+    // to one is a change to whichever of the two is on screen.
+    changed: () => {
+      if (!DATA) return;
+      cal.sync();
+      // Both screens show it, so both are kept right: the home page
+      // is cheap to draw, the calendar is drawn when it is looked at.
+      renderHome(DATA);
+      if (currentRoute().view === 'calendar') drawCalendar(); else TODOS_MOVED = true;
+    },
   });
+  /** A to-do changed while the calendar was not on screen. The
+   *  calendar is drawn once and kept, so it is drawn again on arrival. */
+  let TODOS_MOVED = false;
 
   /** What kind of client this portal is for, as the payload says. An
    *  artist until it says otherwise, which is every payload there was
@@ -727,6 +739,7 @@ const NAV = [
     if (view === 'content') drawContent();
     if (view === 'playbooks') drawPlaybooks();
     if (view === 'vault') drawVault(detail);
+    if (view === 'calendar' && TODOS_MOVED) { TODOS_MOVED = false; drawCalendar(); }
     // #/calendar/<moment page id> opens the calendar with that campaign
     // already filtered. Blueprint HQ's campaign chips link here, so a
     // moment in a list over there is one click from the rollout it
@@ -1343,12 +1356,35 @@ const NAV = [
       b.dataset.addEvent = '1';
       b.append(icon('plus'), el('span', undefined, 'Add a moment'));
       b.addEventListener('click', () => planEvent({ newMoment: true }));
-      return b;
+      // A to-do of their own, from any view: the agenda and a phone
+      // have no day cell to put a "+" on.
+      const t = el('button', 'pt-btn');
+      t.type = 'button';
+      t.dataset.addTodo = '1';
+      t.append(icon('plus'), el('span', undefined, 'Add a to-do'));
+      t.addEventListener('click', () => TODOS.openAdd());
+      const both = el('span', 'pt-cal-adds');
+      both.append(t, b);
+      return both;
     },
     words: () => TYPE().labels,
     content: () => CON.items,
     schema: () => CON.schema,
-    extraRows: () => contentRows(CON.items),
+    extraRows: () => [...contentRows(CON.items), ...todoRows()],
+    // The "+" on a day adds a to-do for the person whose portal this
+    // is, and nothing else. A post is added on the Content tab, and
+    // work for Blueprint is not something a client can make here.
+    dayAction: (day) => {
+      const iso = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
+      const b = el('button', 'hq-day-add') as HTMLButtonElement;
+      b.type = 'button';
+      b.dataset.dayTodo = iso;
+      b.setAttribute('aria-label', `Add a to-do on ${fmtDateShort(iso)}`);
+      b.title = 'Add a to-do';
+      b.appendChild(icon('plus'));
+      b.addEventListener('click', (ev) => { ev.stopPropagation(); TODOS.openAdd(iso); });
+      return b;
+    },
     showCalendar: () => {
       if (currentRoute().view !== 'calendar') location.hash = '#/calendar';
     },
@@ -1357,14 +1393,19 @@ const NAV = [
     momentKind,
     bucketColor,
     canTick,
-    tickBox: stepBox,
-    itemRow,
-    openItem: openDrawer,
+    tickBox: (it, big) => (todoOf(it) ? TODOS.box(todoOf(it)!) : stepBox(it, big)),
+    itemRow: (it, pad) => (todoOf(it) ? TODOS.row(todoOf(it)!) : itemRow(it, pad)),
+    openItem: (it) => { const t = todoOf(it); if (t) TODOS.open(t); else openDrawer(it); },
     openCard: openContentDrawer,
     toast,
     // Both as closures: the mover is built further down the file, so
     // a bare reference here would read it before it exists.
-    moveStep: (it, iso) => moveStep(it, iso),
+    moveStep: async (it, iso) => {
+      const t = todoOf(it);
+      if (!t) return moveStep(it, iso);
+      if (!TODOS.canMove(t)) { toast('Blueprint added this one, so only Blueprint can move it.', true); return; }
+      await TODOS.move(t, iso);
+    },
     askMoveMoment: (it, iso) => askMoveMoment(it, iso),
     saveCard,
   });
@@ -2436,6 +2477,43 @@ const NAV = [
     return out;
   }
 
+  /** The added to-do a calendar row stands for, or null. */
+  const todoOf = (it: PortalCalendarItem): PortalTodo | null =>
+    ((it as CalRow).todo as PortalTodo | undefined) ?? null;
+
+  /**
+   * The to-dos somebody typed in, as rows on their due dates.
+   *
+   * Only ones with a date: "Anytime" has no day to sit on and stays on
+   * the home page. Each is drawn as a to-do of the client's, because
+   * that is what every one of them is, whoever added it.
+   */
+  function todoRows(): CalRow[] {
+    const look = momentLookup();
+    return TODOS.all().filter((t) => !!t.due).map((t) => ({
+      title: t.text,
+      tentative: false,
+      kind: 'Step',
+      momentType: null,
+      date: t.due,
+      status: t.done ? 'Done' : 'Not Started',
+      type: 'Admin',
+      owner: 'Client',
+      playbook: null,
+      phase: null,
+      where: null,
+      whyItMatters: null,
+      venueCity: null,
+      ticketLink: null,
+      id: `todo:${t.id}`,
+      moment: t.momentId ? (look.get(normaliseId(t.momentId)) ?? null) : null,
+      streamsToDate: null,
+      ticketsSold: null,
+      capacity: null,
+      todo: t,
+    }));
+  }
+
   function contentRow(
     c: PortalContentItem,
     role: 'post' | 'film',
@@ -2519,6 +2597,7 @@ const NAV = [
    *  move? A moment is not, a content row has its own actions, and a
    *  step we skipped or moved is ours. */
   function canTick(it: PortalCalendarItem): boolean {
+    if (todoOf(it)) return true;
     if ((it as CalRow).content) return false;
     if (it.momentType || it.kind === 'Moment') return false;
     return canSetStepStatus(it, 'Done');
