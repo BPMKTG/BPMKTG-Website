@@ -268,6 +268,7 @@ const NAV = [
   import {
     canSetStepDate,
     canSetStepStatus,
+    canSkipStep,
     canWriteStepNote,
     MAX_STEP_NOTE,
     cardFilmCovered,
@@ -337,7 +338,7 @@ const NAV = [
   import { createTodos, type TodoMomentRef } from '../../scripts/portal-todos';
   import { feedsBlock } from '../../scripts/portal-card-edit';
   import { fedPieces } from '../../data/card-edit';
-  import { todoSortKey, type PortalTodo } from '../../data/todos';
+  import { isTodoClosed, todoSortKey, type PortalTodo } from '../../data/todos';
   import {
     canClientMove,
     contentSide,
@@ -1304,7 +1305,7 @@ const NAV = [
       const list = el('ul');
       // One tick box in the list means every row leaves room for one,
       // or the dates and titles step in and out as you read down.
-      const pad = added.length > 0 || items.some(canTick);
+      const pad = added.length > 0 || items.some((i) => canTick(i) || isFinished(i));
       // One list, by date. An added to-do with no date is "Anytime" and
       // leads; a calendar row with no date still trails, as it always
       // has. Added ones already done come last, struck through.
@@ -1313,11 +1314,11 @@ const NAV = [
           at: parseNotionDate(it.date)?.getTime() ?? Infinity,
           draw: () => itemRow(it, pad),
         })),
-        ...added.filter((t) => !t.done).map((t) => ({ at: todoSortKey(t), draw: () => TODOS.row(t) })),
+        ...added.filter((t) => !isTodoClosed(t)).map((t) => ({ at: todoSortKey(t), draw: () => TODOS.row(t) })),
       ];
       rows.sort((a, b) => (a.at === b.at ? 0 : a.at < b.at ? -1 : 1));
       for (const r of rows) list.appendChild(r.draw());
-      for (const t of added) if (t.done) list.appendChild(TODOS.row(t));
+      for (const t of added) if (isTodoClosed(t)) list.appendChild(TODOS.row(t));
       body.appendChild(list);
       // A card that quietly drops the seventh item is a card that can
       // hide a shoot. Say how many, and where they are.
@@ -1396,6 +1397,15 @@ const NAV = [
       const wrap = el('div', 'pt-row-wrap pt-row-wrap-check'
         + (isStepDone(it) ? ' pt-row-wrap-done' : ''));
       wrap.append(stepBox(it), btn);
+      li.appendChild(wrap);
+      return li;
+    }
+
+    // Finished, and not theirs to tick: the same tick and the same line
+    // through it, on something that is not a button.
+    if (isFinished(it)) {
+      const wrap = el('div', 'pt-row-wrap pt-row-wrap-check pt-row-wrap-done');
+      wrap.append(doneMark(it), btn);
       li.appendChild(wrap);
       return li;
     }
@@ -1495,6 +1505,8 @@ const NAV = [
     momentKind,
     bucketColor,
     canTick,
+    finished: isFinished,
+    doneMark,
     tickBox: (it, big) => (todoOf(it) ? TODOS.box(todoOf(it)!) : stepBox(it, big)),
     itemRow: (it, pad) => (todoOf(it) ? TODOS.row(todoOf(it)!) : itemRow(it, pad)),
     openItem: (it) => { const t = todoOf(it); if (t) TODOS.open(t); else openDrawer(it); },
@@ -1598,7 +1610,8 @@ const NAV = [
     // places saying what the status is means one of them is stale.
     const tickable = canTick(it);
     add('Date', fmtDate(it.date));
-    if (!tickable) add('Status', it.status);
+    const finished = isFinished(it);
+    if (!tickable && !finished) add('Status', it.status);
     add('Channel', it.where);
     add('Venue', it.venueCity);
     add('Playbook', it.playbook);
@@ -1619,8 +1632,14 @@ const NAV = [
 
     if (tickable) {
       const box = stepBox(it, true);
-      box.style.marginTop = 'var(--pt-4)';
-      body.appendChild(box);
+      const pair = el('div', 'pt-step-actions');
+      pair.appendChild(box);
+      if (it.owner === 'Client') pair.appendChild(skipStepButton(it));
+      body.appendChild(pair);
+    } else if (finished) {
+      const pair = el('div', 'pt-step-actions');
+      pair.appendChild(doneMark(it, true));
+      body.appendChild(pair);
     }
 
     // The way to move something without a mouse, and the only way at
@@ -2589,13 +2608,14 @@ const NAV = [
   /**
    * The to-dos somebody typed in, as rows on their due dates.
    *
-   * Only ones with a date: "Anytime" has no day to sit on and stays on
+   * Only ones with a date, and not skipped ones, which are off the
+   * calendar like a skipped step: "Anytime" has no day to sit on and stays on
    * the home page. Each is drawn as a to-do of the client's, because
    * that is what every one of them is, whoever added it.
    */
   function todoRows(): CalRow[] {
     const look = momentLookup();
-    return TODOS.all().filter((t) => !!t.due).map((t) => ({
+    return TODOS.all().filter((t) => !!t.due && !t.skipped).map((t) => ({
       title: t.text,
       tentative: false,
       kind: 'Step',
@@ -2708,6 +2728,81 @@ const NAV = [
     return canSetStepStatus(it, 'Done');
   }
 
+  /**
+   * Finished, and not the client's to tick: a step of ours that is
+   * Done, or a piece of ours that is Posted.
+   *
+   * It wears the same tick and line as their own finished to-dos, so
+   * what we have done for them reads as done. Never a moment.
+   */
+  function isFinished(it: PortalCalendarItem): boolean {
+    const c = (it as CalRow).content;
+    if (c) return c.postedBy === 'Blueprint' && c.status === 'Posted';
+    if (it.momentType || it.kind === 'Moment') return false;
+    return isStepDone(it) && !canTick(it);
+  }
+
+  /** The tick on a finished row. Not a control: nothing to press. */
+  function doneMark(_it: PortalCalendarItem, big = false): HTMLElement {
+    const b = el('span', 'pt-check pt-check-on pt-check-still' + (big ? ' pt-check-big' : ''));
+    const mark = el('span', 'pt-check-mark');
+    mark.appendChild(icon('check'));
+    b.appendChild(mark);
+    if (big) b.appendChild(el('span', undefined, 'Done by Blueprint'));
+    else { b.setAttribute('role', 'img'); b.setAttribute('aria-label', 'Done'); }
+    return b;
+  }
+
+  /** "Mark as skipped", beside "Mark as done" in the drawer. Words
+   *  only, never a box on a row: it takes the step off the calendar, so
+   *  it should not be one stray tap away. */
+  function skipStepButton(it: PortalCalendarItem): HTMLElement {
+    const b = el('button', 'pt-check pt-check-big', 'Mark as skipped') as HTMLButtonElement;
+    b.type = 'button';
+    b.dataset.stepSkip = it.id;
+    b.hidden = !canSkipStep(it);
+    b.addEventListener('click', () => { closeDrawer(); void skipStep(it); });
+    return b;
+  }
+
+  /** The step and the posts the client was to put up for it go
+   *  together, and Undo brings back exactly those. */
+  async function skipStep(it: PortalCalendarItem) {
+    if (!canSkipStep(it)) return;
+    const before = it.status;
+    it.status = 'Skipped';
+    syncCalendarContent();
+    redrawSteps();
+    const out = await sendStep(it.id, { status: 'Skipped' });
+    if (out?.status !== 'Skipped') {
+      it.status = before;
+      syncCalendarContent();
+      redrawSteps();
+      toast('That did not save. Check your connection and try again.', true);
+      return;
+    }
+    const ids = out.skippedPieces ?? [];
+    const cards = CON.items.filter((c) => ids.some((id) => normaliseId(id) === normaliseId(c.id)));
+    const setCards = (status: 'Skipped' | 'Planned') => {
+      for (const c of cards) c.status = status;
+      syncCalendarContent();
+      redrawSteps();
+    };
+    setCards('Skipped');
+    undoToast('Marked as skipped', () => {
+      void (async () => {
+        const back = before ?? 'Not Started';
+        it.status = back;
+        setCards('Planned');
+        const undone = await sendStep(it.id, { status: back, pieces: ids });
+        if (undone?.status === back) { toast('Back on your list'); return; }
+        it.status = 'Skipped';
+        setCards('Skipped');
+        toast('That did not save. Check your connection and try again.', true);
+      })();
+    });
+  }
+
   /** A box, drawn from the step's current status. `big` is the drawer's
    *  version: full width, with words on it. */
   function stepBox(it: PortalCalendarItem, big = false): HTMLElement {
@@ -2750,6 +2845,9 @@ const NAV = [
       b.setAttribute('aria-label', `${it.title}: ${done ? 'done' : 'not done'}`);
       const words = b.querySelector('.pt-check-mark + span');
       if (words) words.textContent = done ? 'Done' : 'Mark as done';
+      // A finished step has nothing to skip.
+      const skip = b.parentElement?.querySelector<HTMLElement>('[data-step-skip]');
+      if (skip) skip.hidden = !canSkipStep(it);
     }
   }
 
@@ -2802,7 +2900,7 @@ const NAV = [
     return next;
   }
 
-  type StepReply = { ok?: boolean; status?: string; note?: string };
+  type StepReply = { ok?: boolean; status?: string; note?: string; skippedPieces?: string[] };
 
   function sendStep(id: string, body: Record<string, unknown>): Promise<StepReply | null> {
     return inTurn(async () => {

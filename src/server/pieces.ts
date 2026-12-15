@@ -357,6 +357,43 @@ export async function skipPiecesOfStep(
 }
 
 /**
+ * A client's own step was skipped, or that skip was taken back, from
+ * the portal: the posts they were going to put up for it follow.
+ *
+ * Only pieces the CLIENT posts. One of ours linked to the same step is
+ * our work and our count, and stays exactly as it is. Skipping takes
+ * the Planned ones and returns their ids; taking it back puts back
+ * only ids it is given, and only those still Skipped on this step.
+ */
+export async function skipClientPieces(
+  token: string, clientPageId: string, stepId: string, by: Editor,
+): Promise<string[]> {
+  const rows = await fetchLinkedPieces(token, clientPageId, { stepId });
+  const out: string[] = [];
+  for (const p of piecesToSkip(rows.filter((r) => r.postedBy === 'Client'))) {
+    if (await patchRow(token, p.id, {
+      Status: selectOf('Skipped'), 'Last Edited By': selectOf(by),
+    }, 'skipping a client post with its step')) out.push(p.id);
+  }
+  return out;
+}
+
+export async function restoreClientPieces(
+  token: string, clientPageId: string, stepId: string, ids: readonly string[], by: Editor,
+): Promise<string[]> {
+  if (!ids.length) return [];
+  const rows = await fetchLinkedPieces(token, clientPageId, { stepId });
+  const out: string[] = [];
+  for (const p of rows) {
+    if (p.postedBy !== 'Client' || p.status !== 'Skipped' || !ids.some((id) => same(id, p.id))) continue;
+    if (await patchRow(token, p.id, {
+      Status: selectOf('Planned'), 'Last Edited By': selectOf(by),
+    }, 'putting back a client post with its step')) out.push(p.id);
+  }
+  return out;
+}
+
+/**
  * A row was skipped: its step goes too, when that was the last row it
  * had. A step that is already Done, Skipped or Moved is left exactly
  * as it is.

@@ -32,16 +32,23 @@
      3. the status asked for, and the status it is in now, are both in
         STEP_CLIENT_STATUSES.
 
+   One status outside those three can be asked for: Skipped, on an open
+   step whose Owner is Client (canSkipStep). Only the side that skipped
+   it may take that back (canUnskipStep). The posts the client was
+   going to put up for that step are skipped and put back with it.
+
    Every failure returns the same 404 the rest of the portal uses.
    ────────────────────────────────────────────────────────────── */
 
 import {
-  canSetStepStatus, canSetStepDate, canWriteStepNote, cleanStepNote, isIsoDay,
+  canSetStepStatus, canSetStepDate, canSkipStep, canUnskipStep, canWriteStepNote, cleanStepNote, isIsoDay,
 } from '../../../../src/data/portal';
 import { portalNotFound } from '../../../../src/server/portal-auth';
 import { fetchOwnedStep, patchCalendarPage, whyRefused } from '../../../../src/server/portal-notion';
 import { editedBy, stampEdit } from '../../../../src/server/portal-write';
-import { archiveRow, fetchLinkedPieces, followSteps } from '../../../../src/server/pieces';
+import {
+  archiveRow, fetchLinkedPieces, followSteps, restoreClientPieces, skipClientPieces,
+} from '../../../../src/server/pieces';
 import { fetchOwnedCard, followFilmSessions } from '../../../../src/server/card-edit';
 import {
   beginWrite,
@@ -88,7 +95,11 @@ export const onRequestPatch: PagesFunction<WriteEnv> = async ({ request, env, pa
     // role is the other half, the same way it is for the date below:
     // a client may only tick their own steps, and one of us may tick
     // any of them, because HQ's Today list holds both.
-    if (!canSetStepStatus(step, wanted, ctx.viewer.role)) {
+    const allowed = wanted === 'Skipped'
+      ? step.status === 'Skipped' ? step.owner === 'Client' : canSkipStep(step)
+      : canSetStepStatus(step, wanted, ctx.viewer.role)
+        || canUnskipStep(step, wanted, editedBy(ctx.viewer.role));
+    if (!allowed) {
       return refuse(role, `This step is ${step.status ?? 'Not Started'} in Notion, and a step in that state cannot be set to ${String(wanted)} from here.`);
     }
     status = wanted as string;
@@ -163,8 +174,25 @@ export const onRequestPatch: PagesFunction<WriteEnv> = async ({ request, env, pa
     }
   }
 
+  // A skip takes the client's own planned posts with it, and taking it
+  // back names the ones to return. The step's own write has landed
+  // either way, so a piece that did not follow is logged, not an error.
+  let skippedPieces: string[] = [];
+  try {
+    if (status === 'Skipped' && step.status !== 'Skipped') {
+      skippedPieces = await skipClientPieces(env.NOTION_TOKEN, ctx.record.pageId, id, editedBy(role));
+    } else if (step.status === 'Skipped' && status !== 'Skipped' && Array.isArray(ctx.body.pieces)) {
+      const ids = ctx.body.pieces.filter((x): x is string => typeof x === 'string' && ID.test(x)).slice(0, 20);
+      await restoreClientPieces(env.NOTION_TOKEN, ctx.record.pageId, id, ids, editedBy(role));
+    }
+  } catch (err) {
+    console.error('portal: a skip was saved but its posts did not follow', id, err);
+  }
+
   await bustDataCache(ctx.slug, env);
-  return writeOk({ ok: true, id, status: saved.status, date: saved.date, note, changed: true, pieces });
+  return writeOk({
+    ok: true, id, status: saved.status, date: saved.date, note, changed: true, pieces, skippedPieces,
+  });
 };
 
 /**

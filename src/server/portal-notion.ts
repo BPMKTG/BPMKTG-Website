@@ -574,6 +574,7 @@ export async function fetchOwnedStep(
 ): Promise<{
   status: string | null; owner: string | null; date: string | null;
   asksNotes: boolean; clientNotes: string | null; feeds: string[];
+  lastEditedBy: string | null;
 } | null> {
   const page = await fetchPage(token, pageId);
   if (!page || page.object !== 'page' || page.archived) return null;
@@ -595,6 +596,7 @@ export async function fetchOwnedStep(
     asksNotes: readCheckbox(p['Ask for Notes']),
     clientNotes: readText(p['Client Notes']),
     feeds: readRelation(p['Feeds']),
+    lastEditedBy: readSelect(p['Last Edited By']),
   };
 }
 

@@ -44,6 +44,7 @@ export const onRequestPost: PagesFunction<WriteEnv> = async ({ request, env, par
   const patch = readTodoPatch(ctx.body, true);
   if (!patch) return portalNotFound();
   delete patch.done;
+  delete patch.skipped;
 
   if (patch.momentId && !(await isClientMoment(env.NOTION_TOKEN, ctx.record, patch.momentId))) {
     return portalNotFound();

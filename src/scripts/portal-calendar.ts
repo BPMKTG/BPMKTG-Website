@@ -135,6 +135,10 @@ export interface CalendarHost {
   /* what a row offers */
   canTick(it: PortalCalendarItem): boolean;
   tickBox(it: PortalCalendarItem, big?: boolean): HTMLElement;
+  /** Finished, and not this viewer's to tick: drawn with a tick that is
+   *  not a button, and struck through. Left out where there is none. */
+  finished?(it: PortalCalendarItem): boolean;
+  doneMark?(it: PortalCalendarItem): HTMLElement;
   itemRow(it: PortalCalendarItem, pad?: boolean): HTMLLIElement;
   openItem(it: PortalCalendarItem): void;
   openCard(c: PortalContentItem): void;
@@ -1194,6 +1198,15 @@ export function createCalendar(H: CalendarHost) {
     return node;
   }
 
+  /** A finished chip is laid out like one with a tick box: the tick,
+   *  then the words. Returns where the words go. */
+  function finishedText(chip: HTMLElement, it: PortalCalendarItem): HTMLElement {
+    if (H.doneMark) chip.appendChild(H.doneMark(it));
+    const text = el('span', 'pt-chip-open');
+    chip.appendChild(text);
+    return text;
+  }
+
   function chipBody(it: PortalCalendarItem): HTMLElement {
     const row = it as CalRow;
     // A content card wears its bucket's colour, because on the board it
@@ -1202,14 +1215,17 @@ export function createCalendar(H: CalendarHost) {
     if (row.content && row.contentRole) {
       const c = row.content;
       const done = c.status === 'Posted';
+      const struck = H.finished?.(it) ?? false;
       const b = el('button', `pt-chip pt-chip-${row.contentRole} pt-nc-${H.bucketColor(c.bucket)}`
-        + (done ? ' pt-chip-done' : ''));
+        + (done ? ' pt-chip-done' : '')
+        + (struck ? ' pt-chip-tick-row' : ''));
       b.type = 'button';
       // A post that already went out is a record, not a plan, so it
       // steps back and wears a tick rather than shouting at the month.
-      if (done) b.appendChild(icon('check', 'pt-chip-tick'));
-      b.appendChild(el('span', 'pt-chip-title', it.title));
-      if (row.moment) b.appendChild(el('span', 'pt-chip-moment', row.moment.title));
+      if (done && !struck) b.appendChild(icon('check', 'pt-chip-tick'));
+      const text = struck ? finishedText(b, it) : b;
+      text.appendChild(el('span', 'pt-chip-title', it.title));
+      if (row.moment) text.appendChild(el('span', 'pt-chip-moment', row.moment.title));
       b.title = row.contentRole === 'film'
         ? `Film by: ${c.title}`
         : `Posts: ${c.title}${c.bucket ? ` · ${c.bucket}` : ''}`;
@@ -1271,10 +1287,12 @@ export function createCalendar(H: CalendarHost) {
       return wrap;
     }
 
-    const b = el('button', cls);
+    const finished = H.finished?.(it) ?? false;
+    const b = el('button', cls + (finished ? ' pt-chip-tick-row pt-chip-done' : ''));
     b.type = 'button';
-    b.appendChild(el('span', 'pt-chip-title', it.title));
-    if (m) b.appendChild(el('span', 'pt-chip-moment', m.title));
+    const text = finished ? finishedText(b, it) : b;
+    text.appendChild(el('span', 'pt-chip-title', it.title));
+    if (m) text.appendChild(el('span', 'pt-chip-moment', m.title));
     b.title = label;
     b.addEventListener('click', (ev) => { ev.stopPropagation(); H.openItem(it); });
 
@@ -1370,7 +1388,7 @@ export function createCalendar(H: CalendarHost) {
       if (flag) head.appendChild(dayFlagMark(flag));
       group.appendChild(head);
       const list = el('ul');
-      const pad = day_.some(H.canTick);
+      const pad = day_.some(H.canTick) || day_.some((i) => H.finished?.(i) ?? false);
       for (const it of day_) list.appendChild(H.itemRow(it, pad));
       group.appendChild(list);
       wrap.appendChild(group);
@@ -1394,7 +1412,7 @@ export function createCalendar(H: CalendarHost) {
       body.appendChild(el('p', 'pt-kpi-note', 'Nothing scheduled on this day.'));
     } else {
       const list = el('ul');
-      const pad = dayItems.some(H.canTick);
+      const pad = dayItems.some(H.canTick) || dayItems.some((i) => H.finished?.(i) ?? false);
       for (const it of dayItems) list.appendChild(H.itemRow(it, pad));
       body.appendChild(list);
     }

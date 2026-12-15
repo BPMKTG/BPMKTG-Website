@@ -372,6 +372,37 @@ export function canSetStepStatus(
   return row.status === null || isStepClientStatus(row.status);
 }
 
+/**
+ * May this step be marked as skipped from the portal?
+ *
+ * Only a step that is the client's to do, and only while it is open:
+ * the client saying "this one is not happening" about their own job.
+ * Our steps are never skipped from here, by either side, and a Done
+ * one is unticked first. This is a deliberate button with words on it,
+ * which is why it is its own rule and canSetStepStatus still refuses
+ * Skipped: a tick box can never get here.
+ */
+export function canSkipStep(row: { owner: string | null; status: string | null }): boolean {
+  if (row.owner !== 'Client') return false;
+  return row.status === null || row.status === 'Not Started' || row.status === 'In Progress';
+}
+
+/**
+ * May this viewer take a skip back?
+ *
+ * Only the side that skipped it, which is what Last Edited By says. A
+ * step we took out of the plan is not a client's to put back.
+ */
+export function canUnskipStep(
+  row: { owner: string | null; status: string | null; lastEditedBy: string | null },
+  to: unknown,
+  by: 'Client' | 'Blueprint',
+): boolean {
+  if (row.owner !== 'Client' || row.status !== 'Skipped') return false;
+  if (to !== 'Not Started' && to !== 'In Progress') return false;
+  return row.lastEditedBy === by;
+}
+
 /** As long as a step's note may be. Notion holds 2,000 characters in
  *  one run of text, and a note is one run. */
 export const MAX_STEP_NOTE = 2000;

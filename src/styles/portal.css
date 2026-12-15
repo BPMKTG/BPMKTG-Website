@@ -2121,6 +2121,17 @@ button.pt-row:active, a.pt-row:active { background: var(--pt-tint); }
 .pt-check-big:hover { background: var(--pt-tint); border-color: var(--pt-blue); }
 .pt-check-big.pt-check-on { color: var(--pt-ink-2); }
 
+/* a finished row that is not the reader's to tick: the tick, and
+   nothing to press */
+.pt-check-still { cursor: default; }
+.pt-check-still:hover .pt-check-mark { border-color: transparent; }
+.pt-check-big.pt-check-still:hover { background: var(--pt-surface); border-color: var(--pt-line); }
+
+/* "Mark as done" and "Mark as skipped", side by side in the drawer */
+.pt-step-actions { display: flex; gap: var(--pt-2); margin-top: var(--pt-4); }
+.pt-step-actions > * { flex: 1; min-width: 0; }
+.pt-step-actions > [hidden] { display: none; }
+
 /* a to-do row with its box beside it */
 .pt-row-wrap-check { align-items: center; gap: var(--pt-3); padding-left: var(--pt-4); }
 .pt-check-gap { width: 19px; flex: none; }
@@ -4556,6 +4567,7 @@ div.pt-pb-step-editing { border: 1px solid var(--pt-line); border-radius: var(--
   font-size: .72rem; color: var(--pt-muted); text-align: right;
 }
 
+.pt-todo-close + .pt-sheet-foot { margin-top: var(--pt-2); }
 .pt-sheet-foot .pt-todo-del { flex: 0 1 auto; color: var(--pt-bad, #b3261e); }
 .pt-sheet-foot .pt-todo-del-armed {
   flex: 1; background: var(--pt-bad, #b3261e); border-color: var(--pt-bad, #b3261e); color: #fff;

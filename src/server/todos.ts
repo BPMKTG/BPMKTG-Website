@@ -19,6 +19,7 @@ const P = {
   text: 'To-Do',
   client: 'Client',
   done: 'Done',
+  skipped: 'Skipped',
   due: 'Due',
   addedBy: 'Added By',
   doneBy: 'Done By',
@@ -43,6 +44,8 @@ export function shapeTodo(page: any): PortalTodo {
     id: String(page?.id ?? ''),
     text: readTitle(p[P.text]),
     done: readCheckbox(p[P.done]),
+    // Ticked in Notion as well as skipped: it got done.
+    skipped: readCheckbox(p[P.skipped]) && !readCheckbox(p[P.done]),
     due: (readDate(p[P.due]) ?? '').slice(0, 10) || null,
     addedBy: party(readSelect(p[P.addedBy])),
     doneBy: party(readSelect(p[P.doneBy])),
@@ -96,17 +99,20 @@ export async function fetchOwnedTodo(
 const rich = (text: string) => (text ? [{ text: { content: text } }] : []);
 
 /** The properties a patch turns into. `who` is read off the session by
- *  the caller and is what a tick is stamped with. */
+ *  the caller and is what a tick or a skip is stamped with: Done By and
+ *  Done At say who closed it and when, whichever way it was closed. */
 export function todoProperties(patch: TodoPatch, who: TodoParty, now = new Date()): Record<string, unknown> {
   const props: Record<string, unknown> = {};
   if (patch.text !== undefined) props[P.text] = { title: rich(patch.text) };
   if (patch.due !== undefined) props[P.due] = { date: patch.due ? { start: patch.due } : null };
   if (patch.momentId !== undefined) props[P.moment] = { relation: patch.momentId ? [{ id: patch.momentId }] : [] };
   if (patch.note !== undefined) props[P.notes] = { rich_text: rich(patch.note) };
-  if (patch.done !== undefined) {
-    props[P.done] = { checkbox: patch.done };
-    props[P.doneBy] = { select: patch.done ? { name: who } : null };
-    props[P.doneAt] = { date: patch.done ? { start: now.toISOString() } : null };
+  if (patch.done !== undefined || patch.skipped !== undefined) {
+    const closed = !!patch.done || !!patch.skipped;
+    props[P.done] = { checkbox: !!patch.done };
+    if (patch.skipped !== undefined) props[P.skipped] = { checkbox: patch.skipped };
+    props[P.doneBy] = { select: closed ? { name: who } : null };
+    props[P.doneAt] = { date: closed ? { start: now.toISOString() } : null };
   }
   return props;
 }
@@ -115,7 +121,7 @@ export async function createTodo(
   token: string, clientPageId: string, patch: TodoPatch, who: TodoParty,
 ): Promise<PortalTodo | null> {
   const properties = {
-    ...todoProperties({ ...patch, done: undefined }, who),
+    ...todoProperties({ ...patch, done: undefined, skipped: undefined }, who),
     [P.client]: { relation: [{ id: clientPageId }] },
     [P.done]: { checkbox: false },
     [P.addedBy]: { select: { name: who } },

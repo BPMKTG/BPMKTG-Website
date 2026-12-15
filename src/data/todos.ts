@@ -21,11 +21,14 @@ export interface PortalTodo {
   id: string;
   text: string;
   done: boolean;
+  /** Not happening. Never true together with done. */
+  skipped: boolean;
   /** YYYY-MM-DD, or null for one that can be done anytime. */
   due: string | null;
   addedBy: TodoParty | null;
   doneBy: TodoParty | null;
-  /** When it was ticked, as Notion stores it. */
+  /** When it was ticked or skipped, as Notion stores it. doneBy is
+   *  who did either. */
   doneAt: string | null;
   /** A moment on this client's calendar, or null. */
   momentId: string | null;
@@ -92,6 +95,10 @@ export function canEditTodo(todo: Pick<PortalTodo, 'addedBy'>, role: TodoRole): 
 /** Anyone who can see a to-do may tick it: that is what it is for. */
 export const canTickTodo = (_todo: unknown, _role: TodoRole): boolean => true;
 
+/** Off the list, one way or the other: done, or skipped. */
+export const isTodoClosed = (todo: { done: boolean; skipped?: boolean }): boolean =>
+  todo.done || !!todo.skipped;
+
 /* ── order ────────────────────────────────────────────────────── */
 
 /**
@@ -106,13 +113,13 @@ export function todoSortKey(todo: Pick<PortalTodo, 'due'>): number {
   return Number.isFinite(t) ? t : -Infinity;
 }
 
-/** Open ones by date (Anytime first), then the done ones, newest tick
- *  first. Two with the same day keep the order they were added in. */
+/** Open ones by date (Anytime first), then the done and skipped ones,
+ *  newest first. Two with the same day keep the order they were added in. */
 export function sortTodos<T extends PortalTodo>(todos: readonly T[]): T[] {
   const created = (t: PortalTodo) => t.created ?? '';
   return [...todos].sort((a, b) => {
-    if (a.done !== b.done) return a.done ? 1 : -1;
-    if (a.done) return (b.doneAt ?? '').localeCompare(a.doneAt ?? '');
+    if (isTodoClosed(a) !== isTodoClosed(b)) return isTodoClosed(a) ? 1 : -1;
+    if (isTodoClosed(a)) return (b.doneAt ?? '').localeCompare(a.doneAt ?? '');
     const ka = todoSortKey(a), kb = todoSortKey(b);
     if (ka !== kb) return ka < kb ? -1 : 1;
     return created(a).localeCompare(created(b));
@@ -146,8 +153,11 @@ const within = (iso: string | null, start: Date, end: Date, dayOnly: boolean): b
  * date has no week of its own, so it counts in the week it was ticked
  * (Done At) and not at all while it is open. Otherwise an undated
  * to-do would sit in the total every week until somebody did it.
+ *
+ * A skipped one is in neither number, the way a skipped step is not.
  */
 export function todoWeekCount(todo: PortalTodo, now: Date): { all: number; done: number } {
+  if (todo.skipped) return { all: 0, done: 0 };
   const { start, end } = weekOf(now);
   if (todo.due) {
     if (!within(todo.due, start, end, true)) return { all: 0, done: 0 };
@@ -167,12 +177,12 @@ export function todosWeekTally(todos: readonly PortalTodo[], now: Date): { all: 
  * Is a to-do on the home page's list?
  *
  * Every open one is: unlike a calendar step, a to-do somebody typed
- * has nowhere else to be found. A done one stays, struck through, for
- * the rest of the week it was ticked in, so a tick made by mistake can
+ * has nowhere else to be found. A done or skipped one stays, struck through, for
+ * the rest of the week that happened in, so a tap made by mistake can
  * be taken back after the Undo has gone. After that it leaves.
  */
 export function showsOnHome(todo: PortalTodo, now: Date): boolean {
-  if (!todo.done) return true;
+  if (!isTodoClosed(todo)) return true;
   const { start, end } = weekOf(now);
   // Ticked a moment ago, before the server has answered with a time.
   if (!todo.doneAt) return true;
@@ -187,6 +197,7 @@ export interface TodoPatch {
   momentId?: string | null;
   note?: string;
   done?: boolean;
+  skipped?: boolean;
 }
 
 /**
@@ -223,6 +234,12 @@ export function readTodoPatch(body: Record<string, unknown>, needText: boolean):
     if (typeof body.done !== 'boolean') return null;
     out.done = body.done;
   }
+  if ('skipped' in body) {
+    if (typeof body.skipped !== 'boolean') return null;
+    out.skipped = body.skipped;
+  }
+  // Done and not happening are two different answers.
+  if (out.done && out.skipped) return null;
   return out;
 }
 

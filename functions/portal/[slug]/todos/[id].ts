@@ -1,7 +1,7 @@
 /* ──────────────────────────────────────────────────────────────
    /portal/<slug>/todos/<id>
 
-     PATCH   tick or untick it, or change what it says.
+     PATCH   tick, untick or skip it, or change what it says.
      DELETE  archive it.
 
    Three checks, all here, because the id comes from whoever is asking:
@@ -12,8 +12,8 @@
         whoever added it: a client only their own, one of us any,
      3. a moment named is one this client's calendar shows them.
 
-   Ticking is open to anyone who can see the to-do. Done By and Done At
-   are stamped from the session and the clock, and cleared on untick;
+   Ticking and skipping are open to anyone who can see the to-do. Done By and Done At
+   are stamped from the session and the clock, and cleared when undone;
    neither can be sent in.
    ────────────────────────────────────────────────────────────── */
 
@@ -45,6 +45,9 @@ export const onRequestPatch: PagesFunction<WriteEnv> = async ({ request, env, pa
   // Already ticked, or already not: the stamp it has is the true one,
   // and a double tap must not move Done At.
   if (patch.done === todo.done) delete patch.done;
+  if (patch.skipped === todo.skipped) delete patch.skipped;
+  // Ticking a skipped one: it got done after all, so it is not skipped.
+  if (patch.done && todo.skipped) patch.skipped = false;
   if (!Object.keys(patch).length) return writeOk({ ok: true, todo, changed: false });
 
   const saved = await updateTodo(env.NOTION_TOKEN, id, patch, todoParty(ctx.viewer.role));

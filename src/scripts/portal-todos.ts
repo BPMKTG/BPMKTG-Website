@@ -16,7 +16,7 @@
 
 import {
   TODO_NOTE_MAX, TODO_TEXT_MAX,
-  canEditTodo, cleanTodoText, showsOnHome, sortTodos, todoParty, todosWeekTally,
+  canEditTodo, cleanTodoText, isTodoClosed, showsOnHome, sortTodos, todoParty, todosWeekTally,
   type PortalTodo, type TodoPatch, type TodoRole,
 } from '../data/todos';
 import { MONTHS, el, icon } from './portal-dom';
@@ -129,6 +129,7 @@ export function createTodos(host: TodosHost): Todos {
       id: temp,
       text: patch.text ?? '',
       done: false,
+      skipped: false,
       due: patch.due ?? null,
       addedBy: todoParty(host.role()),
       doneBy: null,
@@ -157,9 +158,12 @@ export function createTodos(host: TodosHost): Todos {
   async function change(todo: PortalTodo, patch: TodoPatch, said?: string): Promise<boolean> {
     const before = { ...todo };
     const next: PortalTodo = { ...todo, ...patch } as PortalTodo;
-    if (patch.done !== undefined) {
-      next.doneBy = patch.done ? todoParty(host.role()) : null;
-      next.doneAt = patch.done ? new Date().toISOString() : null;
+    if (patch.done) next.skipped = false;
+    if (patch.skipped) next.done = false;
+    if (patch.done !== undefined || patch.skipped !== undefined) {
+      const closed = isTodoClosed(next);
+      next.doneBy = closed ? todoParty(host.role()) : null;
+      next.doneAt = closed ? new Date().toISOString() : null;
     }
     put(next);
     host.changed();
@@ -191,16 +195,41 @@ export function createTodos(host: TodosHost): Todos {
     host.toast('To-do deleted');
   }
 
-  function toggle(todo: PortalTodo): void {
+  function toggle(todo: PortalTodo, edits: TodoPatch = {}): void {
     if (PENDING.has(todo.id)) return;
     const done = !todo.done;
-    void change(todo, { done }).then((ok) => {
+    const wasSkipped = todo.skipped;
+    void change(todo, { ...edits, done }).then((ok) => {
       if (!ok || !host.undoToast) return;
       host.undoToast(done ? 'Ticked off' : 'Back on your list', () => {
         const now = LIST.find((t) => t.id === todo.id);
-        if (now && now.done === done) void change(now, { done: !done });
+        if (now && now.done === done) void change(now, wasSkipped ? { skipped: true } : { done: !done });
       });
     });
+  }
+
+  /** Not happening, or back on the list. Edits typed in the same sheet
+   *  go with it, so nothing typed is lost. */
+  function setSkipped(todo: PortalTodo, skipped: boolean, edits: TodoPatch = {}): void {
+    if (PENDING.has(todo.id)) return;
+    const wasDone = todo.done;
+    void change(todo, { ...edits, skipped }).then((ok) => {
+      if (!ok) return;
+      const said = skipped ? 'Marked as skipped' : 'Back on the list';
+      if (!host.undoToast) { host.toast(said); return; }
+      host.undoToast(said, () => {
+        const now = LIST.find((t) => t.id === todo.id);
+        if (now && now.skipped === skipped) void change(now, wasDone ? { done: true } : { skipped: !skipped });
+      });
+    });
+  }
+
+  function skipButton(todo: PortalTodo, run: (skipped: boolean) => void): HTMLButtonElement {
+    const b = el('button', 'pt-btn', todo.skipped ? 'Put back on the list' : 'Mark as skipped') as HTMLButtonElement;
+    b.type = 'button';
+    b.dataset.todoSkip = '';
+    b.addEventListener('click', () => run(!todo.skipped));
+    return b;
   }
 
   /* ── a row ──────────────────────────────────────────────────── */
@@ -216,7 +245,7 @@ export function createTodos(host: TodosHost): Todos {
     b.type = 'button';
     b.setAttribute('role', 'checkbox');
     b.setAttribute('aria-checked', String(todo.done));
-    b.setAttribute('aria-label', `${todo.text}: ${todo.done ? 'done' : 'not done'}`);
+    b.setAttribute('aria-label', `${todo.text}: ${todo.done ? 'done' : todo.skipped ? 'skipped' : 'not done'}`);
     b.disabled = PENDING.has(todo.id);
     const mark = el('span', 'pt-check-mark');
     mark.appendChild(icon('check'));
@@ -274,6 +303,11 @@ export function createTodos(host: TodosHost): Todos {
         ? (todo.doneBy === 'Client' ? 'Done by the client' : 'Done by Blueprint')
         : 'Done');
     }
+    if (todo.skipped) {
+      bits.push(admin && todo.doneBy
+        ? (todo.doneBy === 'Client' ? 'Skipped by the client' : 'Skipped by Blueprint')
+        : 'Skipped');
+    }
     if (PENDING.has(todo.id)) bits.push('Saving…');
     for (const b of bits) meta.appendChild(el('span', undefined, b));
     const note = todo.note.split('\n')[0].trim();
@@ -285,7 +319,7 @@ export function createTodos(host: TodosHost): Todos {
     chev.appendChild(icon('chev'));
     btn.appendChild(chev);
 
-    const wrap = el('div', 'pt-row-wrap pt-row-wrap-check' + (todo.done ? ' pt-row-wrap-done' : ''));
+    const wrap = el('div', 'pt-row-wrap pt-row-wrap-check' + (isTodoClosed(todo) ? ' pt-row-wrap-done' : ''));
     wrap.append(box(todo), btn);
     li.appendChild(wrap);
     return li;
@@ -390,7 +424,21 @@ export function createTodos(host: TodosHost): Todos {
       const save = el('button', 'pt-btn pt-btn-primary', 'Save') as HTMLButtonElement;
       save.type = 'submit';
       foot.append(del, save);
-      form.appendChild(foot);
+
+      // Beside each other, above Save: the two ways to take it off the
+      // list. What was typed goes with either one.
+      const close_ = el('div', 'pt-sheet-foot pt-todo-close');
+      const closeWith = (go: (edits: TodoPatch) => void) => {
+        const edits = diff();
+        if (!edits) { f.text.focus(); return; }
+        close();
+        go(edits);
+      };
+      const tick = el('button', 'pt-btn', todo.done ? 'Mark as not done' : 'Mark as done') as HTMLButtonElement;
+      tick.type = 'button';
+      tick.addEventListener('click', () => closeWith((edits) => toggle(todo, edits)));
+      close_.append(tick, skipButton(todo, (skipped) => closeWith((edits) => setSkipped(todo, skipped, edits))));
+      form.append(close_, foot);
 
       // Deleting takes a second tap on the same button, which now says
       // what it will do. No dialog on top of a dialog.
@@ -411,17 +459,23 @@ export function createTodos(host: TodosHost): Todos {
         void remove(todo);
       });
 
-      form.addEventListener('submit', (ev) => {
-        ev.preventDefault();
+      // Only what changed is sent, so a save that changed nothing
+      // writes nothing. Null when what is typed is not a to-do.
+      function diff(): TodoPatch | null {
         const patch = f.read();
-        if (!patch) { f.text.focus(); return; }
-        // Only what changed is sent, so a save that changed nothing
-        // writes nothing.
+        if (!patch) return null;
         const sent: TodoPatch = {};
         if (patch.text !== todo.text) sent.text = patch.text;
         if ((patch.due ?? null) !== (todo.due ?? null)) sent.due = patch.due ?? null;
         if (norm(patch.momentId ?? '') !== norm(todo.momentId ?? '')) sent.momentId = patch.momentId ?? null;
         if ((patch.note ?? '') !== todo.note) sent.note = patch.note ?? '';
+        return sent;
+      }
+
+      form.addEventListener('submit', (ev) => {
+        ev.preventDefault();
+        const sent = diff();
+        if (!sent) { f.text.focus(); return; }
         close();
         if (Object.keys(sent).length) void change(todo, sent, 'Saved');
       });
@@ -443,11 +497,11 @@ export function createTodos(host: TodosHost): Todos {
       form.appendChild(el('p', 'pt-sheet-note', facts.join(' · ')));
       if (todo.note) form.appendChild(el('p', 'pt-todo-read-note', todo.note));
       form.appendChild(el('p', 'pt-sheet-note',
-        'Blueprint added this one, so only Blueprint can change or delete it. You can tick it off.'));
+        'Blueprint added this one, so only Blueprint can change or delete it. You can mark it as done or skipped.'));
       const foot = el('div', 'pt-sheet-foot');
       const tick = el('button', 'pt-btn pt-btn-primary', todo.done ? 'Mark as not done' : 'Mark as done') as HTMLButtonElement;
       tick.type = 'submit';
-      foot.appendChild(tick);
+      foot.append(tick, skipButton(todo, (skipped) => { close(); setSkipped(todo, skipped); }));
       form.appendChild(foot);
       form.addEventListener('submit', (ev) => {
         ev.preventDefault();

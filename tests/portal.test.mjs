@@ -8,6 +8,8 @@ import {
   isOpenClientTodo,
   snapshotsNewestFirst,
   canSetStepStatus,
+  canSkipStep,
+  canUnskipStep,
   canWriteStepNote,
   cleanStepNote,
   MAX_STEP_NOTE,
@@ -2285,6 +2287,21 @@ is('step: an unknown role is held to the client rule',
    canSetStepStatus(ours('Not Started'), 'Done', 'blueprint'), false);
 is('step: an empty role is held to the client rule',
    canSetStepStatus(ours('Not Started'), 'Done', ''), false);
+
+// Skipping is its own button with its own rule. A tick box still cannot
+// reach Skipped, which is what the cases above hold.
+is('skip: a client may skip their own open step, and nothing else',
+   [canSkipStep(own('Not Started')), canSkipStep(own('In Progress')), canSkipStep(own(null)),
+    canSkipStep(own('Done')), canSkipStep(own('Skipped')), canSkipStep(own('Moved')),
+    canSkipStep(ours('Not Started')), canSkipStep({ owner: null, status: null })].join('|'),
+   'true|true|true|false|false|false|false|false');
+const sk = (o = {}) => ({ owner: 'Client', status: 'Skipped', lastEditedBy: 'Client', ...o });
+is('skip: only the side that skipped it takes it back, and only to open',
+   [canUnskipStep(sk(), 'Not Started', 'Client'), canUnskipStep(sk(), 'In Progress', 'Client'),
+    canUnskipStep(sk(), 'Done', 'Client'), canUnskipStep(sk({ lastEditedBy: 'Blueprint' }), 'Not Started', 'Client'),
+    canUnskipStep(sk({ lastEditedBy: null }), 'Not Started', 'Client'), canUnskipStep(sk({ owner: 'Blueprint' }), 'Not Started', 'Client'),
+    canUnskipStep(sk({ status: 'Moved' }), 'Not Started', 'Client'), canUnskipStep(sk({ lastEditedBy: 'Blueprint' }), 'Not Started', 'Blueprint')].join('|'),
+   'true|true|false|false|false|false|false|true');
 
 // The step write carries the same stamp a content write does, so a
 // to-do we ticked off on a client's behalf does not read as theirs.
@@ -6716,6 +6733,19 @@ section('Pictures · shown whole or not at all');
      [L.todoProperties({ done: true }, 'Client', at), L.todoProperties({ done: false }, 'Blueprint', at)],
      [{ Done: { checkbox: true }, 'Done By': { select: { name: 'Client' } }, 'Done At': { date: { start: '2026-12-09T18:00:00.000Z' } } },
       { Done: { checkbox: false }, 'Done By': { select: null }, 'Done At': { date: null } }]);
+  is('todos: a skip is stamped like a tick and is never Done; taking it back clears it',
+     [L.todoProperties({ skipped: true }, 'Client', at), L.todoProperties({ skipped: false }, 'Client', at)],
+     [{ Done: { checkbox: false }, Skipped: { checkbox: true }, 'Done By': { select: { name: 'Client' } }, 'Done At': { date: { start: '2026-12-09T18:00:00.000Z' } } },
+      { Done: { checkbox: false }, Skipped: { checkbox: false }, 'Done By': { select: null }, 'Done At': { date: null } }]);
+  is('todos: done and skipped together is refused, and a skip is not an edit',
+     [L.readTodoPatch({ done: true, skipped: true }, false), L.readTodoPatch({ skipped: 'yes' }, false),
+      L.readTodoPatch({ skipped: true }, false), L.patchEdits({ skipped: true })], [null, null, { skipped: true }, false]);
+  is('todos: a skipped one counts in neither number, stays struck through for its week, and sorts last',
+     [L.todoWeekCount(todo({ due: '2026-12-10', skipped: true }), wed),
+      L.showsOnHome(todo({ skipped: true, doneAt: new Date(2026, 11, 8).toISOString() }), wed),
+      L.showsOnHome(todo({ skipped: true, doneAt: new Date(2026, 10, 30).toISOString() }), wed),
+      L.sortTodos([todo({ id: 's', skipped: true, doneAt: '2026-12-08T09:00:00Z' }), todo({ id: 'o', due: '2026-12-20' })]).map((t) => t.id)],
+     [{ all: 0, done: 0 }, true, false, ['o', 's']]);
   is('todos: an edit writes only what it names',
      Object.keys(L.todoProperties({ text: 'New words', due: null }, 'Client', at)).sort(), ['Due', 'To-Do']);
 
@@ -7081,8 +7111,8 @@ section('Pictures · shown whole or not at all');
   const { readFileSync } = await import('node:fs');
   const page = readFileSync(new URL('../src/pages/portal/index.astro', import.meta.url), 'utf8');
   const rows = page.slice(page.indexOf('function todoRows()'), page.indexOf('function contentRow('));
-  is('calendar to-dos: only dated ones, always the client’s own, never content',
-     [rows.includes('.filter((t) => !!t.due)'), rows.includes("owner: 'Client'"), rows.includes("type: 'Admin'"), /content:/.test(rows)], [true, true, true, false]);
+  is('calendar to-dos: only dated ones, never a skipped one, always the client’s own, never content',
+     [rows.includes('.filter((t) => !!t.due && !t.skipped)'), rows.includes("owner: 'Client'"), rows.includes("type: 'Admin'"), /content:/.test(rows)], [true, true, true, false]);
   const day = page.slice(page.indexOf('dayAction: (day) => {'), page.indexOf('tickBox:'));
   is('calendar to-dos: the "+" on a day opens the to-do sheet and nothing else',
      [day.includes('TODOS.openAdd(iso)'), /planEvent|createStep|\/step|\/content/.test(day.slice(0, day.indexOf('return b;')))], [true, false]);
