@@ -2295,13 +2295,18 @@ is('skip: a client may skip their own open step, and nothing else',
     canSkipStep(own('Done')), canSkipStep(own('Skipped')), canSkipStep(own('Moved')),
     canSkipStep(ours('Not Started')), canSkipStep({ owner: null, status: null })].join('|'),
    'true|true|true|false|false|false|false|false');
+is('skip: one of us may skip any open step, whoever owns it, and never a settled one',
+   [canSkipStep(ours('Not Started'), 'admin'), canSkipStep(own('In Progress'), 'admin'), canSkipStep({ owner: null, status: null }, 'admin'),
+    canSkipStep(ours('Done'), 'admin'), canSkipStep(ours('Moved'), 'admin'), canSkipStep(ours('Not Started'), 'blueprint')].join('|'),
+   'true|true|true|false|false|false');
 const sk = (o = {}) => ({ owner: 'Client', status: 'Skipped', lastEditedBy: 'Client', ...o });
 is('skip: only the side that skipped it takes it back, and only to open',
    [canUnskipStep(sk(), 'Not Started', 'Client'), canUnskipStep(sk(), 'In Progress', 'Client'),
     canUnskipStep(sk(), 'Done', 'Client'), canUnskipStep(sk({ lastEditedBy: 'Blueprint' }), 'Not Started', 'Client'),
     canUnskipStep(sk({ lastEditedBy: null }), 'Not Started', 'Client'), canUnskipStep(sk({ owner: 'Blueprint' }), 'Not Started', 'Client'),
-    canUnskipStep(sk({ status: 'Moved' }), 'Not Started', 'Client'), canUnskipStep(sk({ lastEditedBy: 'Blueprint' }), 'Not Started', 'Blueprint')].join('|'),
-   'true|true|false|false|false|false|false|true');
+    canUnskipStep(sk({ status: 'Moved' }), 'Not Started', 'Client'), canUnskipStep(sk({ lastEditedBy: 'Blueprint' }), 'Not Started', 'Blueprint'),
+    canUnskipStep(sk({ owner: 'Blueprint', lastEditedBy: 'Blueprint' }), 'Not Started', 'Blueprint')].join('|'),
+   'true|true|false|false|false|false|false|true|true');
 
 // The step write carries the same stamp a content write does, so a
 // to-do we ticked off on a client's behalf does not read as theirs.

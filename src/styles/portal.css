@@ -2805,6 +2805,9 @@ body.pt-dragging .pt-chip:hover { filter: none; transform: none; }
   border-top: 1px solid var(--pt-line-soft);
 }
 .hq-row:first-child { border-top: 0; }
+/* The list clips its rows to its rounded corners, which would cut an
+   open menu off on the last rows. While one is open it does not. */
+.hq-list:has(.hq-menu:not([hidden])) { overflow: visible; }
 .hq-row:hover { background: var(--pt-surface-2); }
 /* A row mid-write reads as busy rather than broken, and cannot be
    clicked twice. */
@@ -2939,6 +2942,8 @@ body.pt-dragging .pt-chip:hover { filter: none; transform: none; }
   background: var(--pt-surface); box-shadow: var(--pt-shadow-lg);
 }
 .hq-menu[hidden] { display: none; }
+/* Clear of the phone's tab bar when it is scrolled into view. */
+.hq-menu { scroll-margin-bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
 .hq-menu button, .hq-menu label {
   display: flex; align-items: center; gap: var(--pt-2);
   width: 100%; padding: 7px var(--pt-3);
@@ -2954,6 +2959,7 @@ body.pt-dragging .pt-chip:hover { filter: none; transform: none; }
   background: var(--pt-surface);
 }
 .hq-menu-sep { height: 1px; margin: var(--pt-1) 0; background: var(--pt-line-soft); }
+.hq-menu .hq-menu-pick { display: block; }
 .hq-menu-pick { padding: 7px var(--pt-3) var(--pt-2); }
 .hq-menu-pick span {
   display: block; font-size: .7rem; font-weight: 700; letter-spacing: .06em;

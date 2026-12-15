@@ -18,7 +18,7 @@
    ────────────────────────────────────────────────────────────── */
 
 import { clientTypeById, momentLabel, momentSpec } from './client-types';
-import { canSetStepStatus, canSetStepDate, cleanItemTitle, flowOf, isFilmStep } from './portal';
+import { canSetStepStatus, canSetStepDate, canSkipStep, cleanItemTitle, flowOf, isFilmStep } from './portal';
 import { countsToward, MONTH_CAP, MONTH_MIN, STAGE_STATUSES } from './portal-content';
 
 /* ── the window ───────────────────────────────────────────────── */
@@ -85,6 +85,8 @@ export interface HqRow {
   tickTo: string | null;
   /** Whether HQ may offer a snooze. */
   snoozable: boolean;
+  /** Whether HQ may offer "Mark as skipped". Steps only. */
+  skippable?: boolean;
   /** The campaign this row is part of, or null for a row that is not
    *  part of one: a next action, or a step with no moment. */
   moment: HqMomentRef | null;
@@ -332,6 +334,7 @@ export function stepRows(
       bucket,
       tickTo: canSetStepStatus(row, 'Done', 'admin') ? 'Done' : null,
       snoozable: canSetStepDate(row, 'admin'),
+      skippable: canSkipStep(row, 'admin'),
       moment: (s.momentId ? moments.get(s.momentId) : undefined) ?? null,
       notes: oneLine(s.notes),
       flow: flowOf(s),

@@ -33,9 +33,10 @@
         STEP_CLIENT_STATUSES.
 
    One status outside those three can be asked for: Skipped, on an open
-   step whose Owner is Client (canSkipStep). Only the side that skipped
-   it may take that back (canUnskipStep). The posts the client was
-   going to put up for that step are skipped and put back with it.
+   step: a client's own, or any step when one of us asks (canSkipStep).
+   Only the side that skipped it may take that back (canUnskipStep).
+   Its Planned pieces are skipped and put back with it; on a client's
+   step, only the ones the client posts.
 
    Every failure returns the same 404 the rest of the portal uses.
    ────────────────────────────────────────────────────────────── */
@@ -47,7 +48,7 @@ import { portalNotFound } from '../../../../src/server/portal-auth';
 import { fetchOwnedStep, patchCalendarPage, whyRefused } from '../../../../src/server/portal-notion';
 import { editedBy, stampEdit } from '../../../../src/server/portal-write';
 import {
-  archiveRow, fetchLinkedPieces, followSteps, restoreClientPieces, skipClientPieces,
+  archiveRow, fetchLinkedPieces, followSteps, restoreWithStep, skipWithStep,
 } from '../../../../src/server/pieces';
 import { fetchOwnedCard, followFilmSessions } from '../../../../src/server/card-edit';
 import {
@@ -96,7 +97,7 @@ export const onRequestPatch: PagesFunction<WriteEnv> = async ({ request, env, pa
     // a client may only tick their own steps, and one of us may tick
     // any of them, because HQ's Today list holds both.
     const allowed = wanted === 'Skipped'
-      ? step.status === 'Skipped' ? step.owner === 'Client' : canSkipStep(step)
+      ? step.status === 'Skipped' ? role === 'admin' || step.owner === 'Client' : canSkipStep(step, role)
       : canSetStepStatus(step, wanted, ctx.viewer.role)
         || canUnskipStep(step, wanted, editedBy(ctx.viewer.role));
     if (!allowed) {
@@ -174,19 +175,21 @@ export const onRequestPatch: PagesFunction<WriteEnv> = async ({ request, env, pa
     }
   }
 
-  // A skip takes the client's own planned posts with it, and taking it
+  // A skip takes the step's planned pieces with it, and taking it
   // back names the ones to return. The step's own write has landed
   // either way, so a piece that did not follow is logged, not an error.
   let skippedPieces: string[] = [];
   try {
     if (status === 'Skipped' && step.status !== 'Skipped') {
-      skippedPieces = await skipClientPieces(env.NOTION_TOKEN, ctx.record.pageId, id, editedBy(role));
+      skippedPieces = await skipWithStep(
+        env.NOTION_TOKEN, ctx.record.pageId, { id, owner: step.owner }, editedBy(role));
     } else if (step.status === 'Skipped' && status !== 'Skipped' && Array.isArray(ctx.body.pieces)) {
       const ids = ctx.body.pieces.filter((x): x is string => typeof x === 'string' && ID.test(x)).slice(0, 20);
-      await restoreClientPieces(env.NOTION_TOKEN, ctx.record.pageId, id, ids, editedBy(role));
+      await restoreWithStep(
+        env.NOTION_TOKEN, ctx.record.pageId, { id, owner: step.owner }, ids, editedBy(role));
     }
   } catch (err) {
-    console.error('portal: a skip was saved but its posts did not follow', id, err);
+    console.error('portal: a skip was saved but its pieces did not follow', id, err);
   }
 
   await bustDataCache(ctx.slug, env);

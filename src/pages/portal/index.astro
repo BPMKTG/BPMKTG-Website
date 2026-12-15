@@ -269,6 +269,7 @@ const NAV = [
     canSetStepDate,
     canSetStepStatus,
     canSkipStep,
+    skippedWords,
     canWriteStepNote,
     MAX_STEP_NOTE,
     cardFilmCovered,
@@ -1640,6 +1641,11 @@ const NAV = [
       const pair = el('div', 'pt-step-actions');
       pair.appendChild(doneMark(it, true));
       body.appendChild(pair);
+    } else if (maySkip(it)) {
+      // One of ours, seen by one of us.
+      const pair = el('div', 'pt-step-actions');
+      pair.appendChild(skipStepButton(it));
+      body.appendChild(pair);
     }
 
     // The way to move something without a mouse, and the only way at
@@ -2753,6 +2759,11 @@ const NAV = [
     return b;
   }
 
+  /** Who is asking, for the skip rule: one of us may skip any step. */
+  const maySkip = (it: PortalCalendarItem): boolean =>
+    !(it as CalRow).content && !isMomentRow(it)
+    && canSkipStep(it, VIEWER.role === 'admin' ? 'admin' : 'client');
+
   /** "Mark as skipped", beside "Mark as done" in the drawer. Words
    *  only, never a box on a row: it takes the step off the calendar, so
    *  it should not be one stray tap away. */
@@ -2760,7 +2771,7 @@ const NAV = [
     const b = el('button', 'pt-check pt-check-big', 'Mark as skipped') as HTMLButtonElement;
     b.type = 'button';
     b.dataset.stepSkip = it.id;
-    b.hidden = !canSkipStep(it);
+    b.hidden = !maySkip(it);
     b.addEventListener('click', () => { closeDrawer(); void skipStep(it); });
     return b;
   }
@@ -2768,7 +2779,7 @@ const NAV = [
   /** The step and the posts the client was to put up for it go
    *  together, and Undo brings back exactly those. */
   async function skipStep(it: PortalCalendarItem) {
-    if (!canSkipStep(it)) return;
+    if (!maySkip(it)) return;
     const before = it.status;
     it.status = 'Skipped';
     syncCalendarContent();
@@ -2789,7 +2800,7 @@ const NAV = [
       redrawSteps();
     };
     setCards('Skipped');
-    undoToast('Marked as skipped', () => {
+    undoToast(skippedWords(ids.length), () => {
       void (async () => {
         const back = before ?? 'Not Started';
         it.status = back;
@@ -2847,7 +2858,7 @@ const NAV = [
       if (words) words.textContent = done ? 'Done' : 'Mark as done';
       // A finished step has nothing to skip.
       const skip = b.parentElement?.querySelector<HTMLElement>('[data-step-skip]');
-      if (skip) skip.hidden = !canSkipStep(it);
+      if (skip) skip.hidden = !maySkip(it);
     }
   }
 

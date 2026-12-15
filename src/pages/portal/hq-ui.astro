@@ -245,7 +245,7 @@ const NAV = [
     type RowClient, type StripItem, type CardClient, type HealthVerdict,
   } from '../../data/hq';
   import {
-    canSetStepStatus, cardFilmCovered, cardFilmRow, cardMoment, cardMomentIndex,
+    canSetStepStatus, canSkipStep, skippedWords, cardFilmCovered, cardFilmRow, cardMoment, cardMomentIndex,
     cardOnCalendar, cardRowTitle, filmCover, flowOf,
     cleanItemTitle, isStepDone, itemKind, momentKind,
     termProgress, HQ_LAYERS, KIND_LABEL,
@@ -1515,6 +1515,47 @@ const NAV = [
     void refreshCalendar();
   }
 
+  /**
+   * "Mark as skipped", for any open step: ours or the client's.
+   *
+   * The step leaves Today and the calendar at once, its Planned pieces
+   * go with it, and Undo brings back exactly what went. If the write
+   * does not land, everything is put back and the reason is said.
+   */
+  async function skipHqStep(slug: string, id: string): Promise<void> {
+    const r = hqRow(id);
+    if (!r || !canSkipStep(r as any, 'admin')) return;
+    const before = r.status ?? null;
+    const url = `/portal/${encodeURIComponent(slug)}/step/${encodeURIComponent(id)}`;
+    // Looked up each time: a refresh in between replaces the rows.
+    const put = (status: string | null, ids: string[], piece: string) => {
+      const now = hqRow(id);
+      if (now) now.status = status;
+      CAL_PENDING.set(id, { at: Date.now(), want: { ...(CAL_PENDING.get(id)?.want ?? {}), status } });
+      for (const c of (HQ?.content ?? []) as HqContentItem[]) if (ids.includes(c.id)) c.status = piece;
+      redrawCal();
+      if (currentView() === 'today') draw('today');
+    };
+    put('Skipped', [], 'Skipped');
+    const out = await patchJson(url, { status: 'Skipped' });
+    if (!out) {
+      put(before, [], 'Planned');
+      toast(`That did not save: ${whySaveFailed()}`, true);
+      return;
+    }
+    const ids: string[] = Array.isArray(out.skippedPieces) ? out.skippedPieces : [];
+    put('Skipped', ids, 'Skipped');
+    hqUndoToast(skippedWords(ids.length), () => {
+      void (async () => {
+        const back = before ?? 'Not Started';
+        put(back, ids, 'Planned');
+        if (await patchJson(url, { status: back, pieces: ids })) { toast('Back on the list'); return; }
+        put('Skipped', ids, 'Skipped');
+        toast(`That did not save: ${whySaveFailed()}`, true);
+      })();
+    });
+  }
+
   /** One row of the agenda, or of a selected day on a phone. The
    *  client's name leads, because across a roster that is the first
    *  thing to know. */
@@ -1661,6 +1702,17 @@ const NAV = [
       list.append(el('dt', undefined, k2), el('dd', undefined, v));
     }
     body.appendChild(list);
+
+    const skipSlug = rowClientSlug(it);
+    if (skipSlug && it.kind === 'Step' && !it.momentType && canSkipStep(it, 'admin')) {
+      const acts = el('div', 'pt-step-actions');
+      const skip = el('button', 'pt-btn', 'Mark as skipped') as HTMLButtonElement;
+      skip.type = 'button';
+      skip.dataset.stepSkip = it.id;
+      skip.addEventListener('click', () => { closeCalDrawer(); void skipHqStep(skipSlug, it.id); });
+      acts.appendChild(skip);
+      body.appendChild(acts);
+    }
 
     // Ours to word, from here: the title, what the client reads, and
     // what only we read. Each opens where it stands.
@@ -4175,8 +4227,9 @@ const NAV = [
   function addSnooze(acts: HTMLElement, row: HTMLElement, r: HqRow) {
     const btn = el('button', 'pt-btn pt-btn-icon');
     btn.type = 'button';
-    btn.title = 'Snooze';
-    btn.setAttribute('aria-label', `Snooze "${r.title}"`);
+    const does = r.skippable ? 'Snooze or skip' : 'Snooze';
+    btn.title = does;
+    btn.setAttribute('aria-label', `${does} "${r.title}"`);
     btn.appendChild(icon('clock'));
 
     const menu = el('div', 'hq-menu');
@@ -4211,11 +4264,22 @@ const NAV = [
     pick.appendChild(input);
     menu.appendChild(pick);
 
+    if (r.skippable) {
+      menu.appendChild(el('div', 'hq-menu-sep'));
+      const skip = el('button', undefined, 'Mark as skipped');
+      skip.type = 'button';
+      skip.dataset.stepSkip = r.id;
+      skip.addEventListener('click', () => { closeMenus(); void skipHqStep(r.clientSlug, r.id); });
+      menu.appendChild(skip);
+    }
+
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
       const wasOpen = !menu.hidden;
       closeMenus();
       menu.hidden = wasOpen;
+      // On a low row the menu opens past the bottom of the screen.
+      if (!menu.hidden) menu.scrollIntoView({ block: 'nearest' });
     });
 
     acts.append(btn, menu);
@@ -4228,7 +4292,11 @@ const NAV = [
   let LAST_WHY = '';
   const whySaveFailed = () => LAST_WHY || 'The server did not say why.';
 
-  async function patch(url: string, body: unknown): Promise<boolean> {
+  const patch = async (url: string, body: unknown): Promise<boolean> => !!(await patchJson(url, body));
+
+  /** The same write, for a caller that needs the answer. Null when it
+   *  did not land. */
+  async function patchJson(url: string, body: unknown): Promise<any | null> {
     LAST_WHY = '';
     try {
       const res = await fetch(url, {
@@ -4237,7 +4305,7 @@ const NAV = [
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       });
-      if (res.ok) return true;
+      if (res.ok) return (await res.json().catch(() => null)) ?? {};
       let said = '';
       try { said = String((await res.json())?.message ?? '').trim(); } catch { /* no body */ }
       LAST_WHY = said
@@ -4246,10 +4314,10 @@ const NAV = [
           : res.status === 429 ? 'Too many changes at once. Wait a minute and try again.'
           : res.status >= 500 ? `The server or Notion failed (error ${res.status}). Try again in a moment.`
           : `The server refused it (error ${res.status}).`);
-      return false;
+      return null;
     } catch {
       LAST_WHY = 'No connection to the server. Check your internet and try again.';
-      return false;
+      return null;
     }
   }
 

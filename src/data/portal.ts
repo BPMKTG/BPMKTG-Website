@@ -375,16 +375,26 @@ export function canSetStepStatus(
 /**
  * May this step be marked as skipped from the portal?
  *
- * Only a step that is the client's to do, and only while it is open:
- * the client saying "this one is not happening" about their own job.
- * Our steps are never skipped from here, by either side, and a Done
- * one is unticked first. This is a deliberate button with words on it,
+ * Only while it is open; a Done one is unticked first. A client may
+ * skip their OWN steps and nothing else: the client saying "this one is
+ * not happening" about their own job. One of us may skip any step,
+ * whoever owns it. A role that is not 'admin' is held to the client's
+ * rule. This is a deliberate button with words on it,
  * which is why it is its own rule and canSetStepStatus still refuses
  * Skipped: a tick box can never get here.
  */
-export function canSkipStep(row: { owner: string | null; status: string | null }): boolean {
-  if (row.owner !== 'Client') return false;
+export function canSkipStep(
+  row: { owner: string | null; status: string | null },
+  role: 'client' | 'admin' = 'client',
+): boolean {
+  if (role !== 'admin' && row.owner !== 'Client') return false;
   return row.status === null || row.status === 'Not Started' || row.status === 'In Progress';
+}
+
+/** What is said once a step is skipped. Pieces that went with it are
+ *  counted, because they leave the month too. */
+export function skippedWords(pieces: number): string {
+  return pieces ? `Marked as skipped, with ${pieces} planned ${pieces === 1 ? 'piece' : 'pieces'}` : 'Marked as skipped';
 }
 
 /**
@@ -398,7 +408,8 @@ export function canUnskipStep(
   to: unknown,
   by: 'Client' | 'Blueprint',
 ): boolean {
-  if (row.owner !== 'Client' || row.status !== 'Skipped') return false;
+  if (row.status !== 'Skipped') return false;
+  if (by !== 'Blueprint' && row.owner !== 'Client') return false;
   if (to !== 'Not Started' && to !== 'In Progress') return false;
   return row.lastEditedBy === by;
 }

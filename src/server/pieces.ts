@@ -357,38 +357,45 @@ export async function skipPiecesOfStep(
 }
 
 /**
- * A client's own step was skipped, or that skip was taken back, from
- * the portal: the posts they were going to put up for it follow.
+ * Which of a step's pieces go with it when it is skipped by hand.
  *
- * Only pieces the CLIENT posts. One of ours linked to the same step is
- * our work and our count, and stays exactly as it is. Skipping takes
- * the Planned ones and returns their ids; taking it back puts back
- * only ids it is given, and only those still Skipped on this step.
+ * A client's step takes only pieces the CLIENT posts: one of ours
+ * linked to it is our work and our count, and stays as it is. A step
+ * of ours takes whatever hangs off it.
  */
-export async function skipClientPieces(
-  token: string, clientPageId: string, stepId: string, by: Editor,
+const goesWith = (stepOwner: string | null) => (p: { postedBy: string | null }): boolean =>
+  stepOwner !== 'Client' || p.postedBy === 'Client';
+
+/**
+ * A step was skipped by hand, or that skip was taken back: its pieces
+ * follow. Skipping takes the Planned ones and returns their ids; taking
+ * it back puts back only ids it is given, and only those still Skipped
+ * on this step.
+ */
+export async function skipWithStep(
+  token: string, clientPageId: string, step: { id: string; owner: string | null }, by: Editor,
 ): Promise<string[]> {
-  const rows = await fetchLinkedPieces(token, clientPageId, { stepId });
+  const rows = await fetchLinkedPieces(token, clientPageId, { stepId: step.id });
   const out: string[] = [];
-  for (const p of piecesToSkip(rows.filter((r) => r.postedBy === 'Client'))) {
+  for (const p of piecesToSkip(rows.filter(goesWith(step.owner)))) {
     if (await patchRow(token, p.id, {
       Status: selectOf('Skipped'), 'Last Edited By': selectOf(by),
-    }, 'skipping a client post with its step')) out.push(p.id);
+    }, 'skipping a piece with its skipped step')) out.push(p.id);
   }
   return out;
 }
 
-export async function restoreClientPieces(
-  token: string, clientPageId: string, stepId: string, ids: readonly string[], by: Editor,
+export async function restoreWithStep(
+  token: string, clientPageId: string, step: { id: string; owner: string | null }, ids: readonly string[], by: Editor,
 ): Promise<string[]> {
   if (!ids.length) return [];
-  const rows = await fetchLinkedPieces(token, clientPageId, { stepId });
+  const rows = await fetchLinkedPieces(token, clientPageId, { stepId: step.id });
   const out: string[] = [];
-  for (const p of rows) {
-    if (p.postedBy !== 'Client' || p.status !== 'Skipped' || !ids.some((id) => same(id, p.id))) continue;
+  for (const p of rows.filter(goesWith(step.owner))) {
+    if (p.status !== 'Skipped' || !ids.some((id) => same(id, p.id))) continue;
     if (await patchRow(token, p.id, {
       Status: selectOf('Planned'), 'Last Edited By': selectOf(by),
-    }, 'putting back a client post with its step')) out.push(p.id);
+    }, 'putting back a piece with its step')) out.push(p.id);
   }
   return out;
 }
