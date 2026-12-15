@@ -2920,6 +2920,7 @@ body.pt-dragging .pt-chip:hover { filter: none; transform: none; }
    the name is the link and the row below it is not repeating it. */
 .hq-sec-head .hq-camp { font-size: .9rem; padding: 2px 9px 2px 7px; max-width: 22rem; }
 
+.hq-who-n { opacity: .65; font-variant-numeric: tabular-nums; }
 .hq-bar-label {
   font-size: .74rem; font-weight: 600; color: var(--pt-muted);
   margin-left: var(--pt-2);

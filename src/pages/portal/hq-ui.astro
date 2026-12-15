@@ -235,7 +235,7 @@ const NAV = [
      ────────────────────────────────────────────────────────────── */
 
   import {
-    buildToday, stripItems, snoozeTo, isoToday,
+    buildToday, clientCounts, onlyClients, stripItems, snoozeTo, isoToday,
     clientFacts, clientHealth, stepUpSoon, daysUntilDay, CARD_STAGES,
     reportDrafts, reportPublished, reportGaps, sortAudits, docBase,
     groupByCampaign, momentIndex, oneLine, NOTE_SEP,
@@ -287,6 +287,10 @@ const NAV = [
 
   let HQ: any = null;
   let FILTER: HqFilter = 'all';
+  /** Which clients Today is cut to. Empty means all of them. Kept apart
+   *  from the calendar's set and never saved: a filter left on from
+   *  another tab or another day would hide overdue work. */
+  let TODAY_WHO = new Set<string>();
 
   /* ── how Today is grouped ────────────────────────────────────────
      By day, or by campaign. The choice is remembered because it is a
@@ -3811,12 +3815,13 @@ const NAV = [
     root.appendChild(owedBar());
     root.appendChild(todayBar());
 
-    const lists = buildToday(
-      // A step waiting for us to confirm is not on anybody's list yet.
-      // It is in "Client added" above, which is where it is answered.
-      { clients: clients(), steps: ((HQ?.calendar ?? []) as HqCalItem[]).filter((r) => !r.pending), content: HQ?.content ?? [] },
-      FILTER,
-    );
+    // A step waiting for us to confirm is not on anybody's list yet.
+    // It is in "Client added" above, which is where it is answered.
+    const input = { clients: clients(), steps: ((HQ?.calendar ?? []) as HqCalItem[]).filter((r) => !r.pending), content: HQ?.content ?? [] };
+    const everyone = buildToday(input, FILTER);
+    const who = todayWho(clientCounts(buildToday(input, 'all')), clientCounts(everyone));
+    if (who) root.appendChild(who);
+    const lists = onlyClients(everyone, TODAY_WHO);
 
     const total = lists.overdue.length + lists.today.length + lists.week.length;
     if (!total) {
@@ -3824,7 +3829,7 @@ const NAV = [
       const ic = el('div', 'pt-empty-icon');
       ic.appendChild(icon('check'));
       e.append(ic, el('h3', undefined, 'Nothing outstanding'),
-        el('p', undefined, FILTER === 'all'
+        el('p', undefined, FILTER === 'all' && !TODAY_WHO.size
           ? 'No step, post or next action is due in the next seven days.'
           : 'Nothing here under this filter. Try All.'));
       root.appendChild(e);
@@ -3844,6 +3849,52 @@ const NAV = [
     if (lists.overdue.length) root.appendChild(section('Overdue', lists.overdue, true));
     if (lists.today.length) root.appendChild(section('Due today', lists.today));
     if (lists.week.length) root.appendChild(section('This week', lists.week));
+  }
+
+  /**
+   * Today, one client at a time, or any few of them.
+   *
+   * On top of Mine / Clients' / All rather than instead of it. The
+   * names are everybody with anything outstanding, so they hold still
+   * as that filter changes; the numbers are what it leaves each.
+   */
+  function todayWho(
+    names: Array<{ key: string; name: string }>,
+    counts: Array<{ key: string; count: number }>,
+  ): HTMLElement | null {
+    // Somebody picked whose last row has just been ticked off has no
+    // button left to unpick, so they are let go.
+    for (const key of TODAY_WHO) if (!names.some((n) => n.key === key)) TODAY_WHO.delete(key);
+    if (names.length < 2) return null;
+    const bar = el('div', 'pt-whobar');
+    bar.dataset.todayWho = '';
+    bar.setAttribute('role', 'group');
+    bar.setAttribute('aria-label', 'Which clients');
+    bar.appendChild(el('span', 'pt-whobar-label', 'Clients'));
+    const button = (key: string | null, label: string, count: number) => {
+      const on = key === null ? !TODAY_WHO.size : TODAY_WHO.has(key);
+      const b = el('button', 'pt-who' + (on ? ' pt-who-on' : ''));
+      b.type = 'button';
+      b.dataset.who = key ?? '';
+      b.setAttribute('aria-pressed', String(on));
+      if (key !== null) {
+        const dot = el('span', `pt-chip-who pt-cc-${clientColor(key)}`);
+        dot.setAttribute('aria-hidden', 'true');
+        b.appendChild(dot);
+      }
+      b.append(el('span', undefined, label), el('span', 'hq-who-n', String(count)));
+      b.addEventListener('click', () => {
+        if (key === null) TODAY_WHO.clear();
+        else if (!TODAY_WHO.delete(key)) TODAY_WHO.add(key);
+        draw('today');
+        // The bar was redrawn under the keyboard: stay on the button.
+        qq<HTMLElement>('[data-today-who] [data-who]').find((x) => x.dataset.who === (key ?? ''))?.focus({ preventScroll: true });
+      });
+      bar.appendChild(b);
+    };
+    button(null, 'All', counts.reduce((n, c) => n + c.count, 0));
+    for (const n of names) button(n.key, n.name, counts.find((c) => c.key === n.key)?.count ?? 0);
+    return bar;
   }
 
   /* ── previews ──────────────────────────────────────────

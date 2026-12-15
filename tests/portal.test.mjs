@@ -225,6 +225,8 @@ import {
   fileSize,
   // Blueprint HQ
   buildToday,
+  clientCounts,
+  onlyClients,
   groupByCampaign,
   momentIndex,
   oneLine,
@@ -3019,6 +3021,17 @@ const gRow = (id, moment, date = TODAY) => ({
   status: 'Not Started', date, bucket: 'today', tickTo: 'Done',
   snoozable: true, moment, notes: null,
 });
+{
+  const row = (id, clientSlug, clientName) => ({ ...gRow(id, null), clientSlug, clientName });
+  const lists = { overdue: [row('a', 'rebelz', 'Rebelz Cheer'), row('b', 'sean-comma', 'Sean Comma')],
+    today: [row('c', 'rebelz', 'Rebelz Cheer')], week: [row('d', '', 'A lead')] };
+  const ids = (l) => [l.overdue, l.today, l.week].map((x) => x.map((r) => r.id).join('')).join('|');
+  is('today by client: nobody picked is everybody', ids(onlyClients(lists, new Set())), 'ab|c|d');
+  is('today by client: one, in every section', ids(onlyClients(lists, new Set(['rebelz']))), 'a|c|');
+  is('today by client: any few of them, and a lead with no portal', ids(onlyClients(lists, new Set(['sean-comma', 'A lead']))), 'b||d');
+  is('today by client: everyone with a row, by name, counted',
+     clientCounts(lists).map((c) => `${c.name}:${c.count}`).join('|'), 'A lead:1|Rebelz Cheer:2|Sean Comma:1');
+}
 const mRef = (id, date, title = id) =>
   ({ id, title, date, type: 'Show', clientSlug: 'sean-comma' });
 

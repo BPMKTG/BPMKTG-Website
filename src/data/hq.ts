@@ -489,6 +489,31 @@ export function buildToday(
   };
 }
 
+/* ── one client at a time ─────────────────────────────────────── */
+
+/** A row's client, as the client filter knows it. A lead with no
+ *  portal has no slug, so their name stands in. */
+export const rowClientKey = (r: Pick<HqRow, 'clientSlug' | 'clientName'>): string =>
+  r.clientSlug || r.clientName;
+
+/** The same lists, cut to a set of clients. An empty set is everyone. */
+export function onlyClients(lists: HqToday, who: ReadonlySet<string>): HqToday {
+  if (!who.size) return lists;
+  const keep = (rows: HqRow[]) => rows.filter((r) => who.has(rowClientKey(r)));
+  return { overdue: keep(lists.overdue), today: keep(lists.today), week: keep(lists.week) };
+}
+
+/** Everyone with a row in these lists, by name, and how many. */
+export function clientCounts(lists: HqToday): Array<{ key: string; name: string; count: number }> {
+  const by = new Map<string, { key: string; name: string; count: number }>();
+  for (const r of [...lists.overdue, ...lists.today, ...lists.week]) {
+    const key = rowClientKey(r);
+    const had = by.get(key);
+    if (had) had.count++; else by.set(key, { key, name: r.clientName, count: 1 });
+  }
+  return [...by.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
 /* ── grouped by campaign ──────────────────────────────────────── */
 
 export interface HqCampaignGroup {
