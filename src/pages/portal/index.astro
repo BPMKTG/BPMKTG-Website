@@ -385,8 +385,8 @@ const NAV = [
     show,
     svgEl,
     todayStart,
-    MONTHS,
-  } from '../../scripts/portal-dom';
+    MONTHS, tourSlot, besideLabel,
+} from '../../scripts/portal-dom';
   import { DIRECT_EMAIL } from '../../config/cta';
   import { TOUR_WORDS } from '../../data/tutorial';
   import { createTour, type Tour } from '../../scripts/portal-tour';
@@ -534,7 +534,12 @@ const NAV = [
     const stage = q('[data-topstage]');
     if (stage) stage.textContent = c.stage ?? '';
     const tier = q('[data-tier]');
-    if (tier && c.tier) { tier.textContent = c.tier; show(tier, true); }
+    if (tier && c.tier) { 
+      tier.textContent = c.tier;
+      tier.dataset.tour = 'shell.tier';
+      tier.appendChild(tourSlot('shell.tier'));
+      show(tier, true);
+    }
 
     VIEWER = data.viewer ?? { role: 'client' };
     showVaultNav();
@@ -613,8 +618,7 @@ const NAV = [
       seen: mine?.seen ?? [],
       toast,
     });
-    const main = q('.pt-main');
-    if (main) TOUR.watch(main);
+    TOUR.watch();
     if (!mine || mine.prompted) return;
     // The account says whether they have been asked. This browser
     // remembers too, for the minute it can take a new record to be
@@ -882,7 +886,9 @@ const NAV = [
           : term.state === 'after'
             ? 'Term complete'
             : `Month ${term.month} of ${term.total}`;
-      row.appendChild(el('span', 'pt-term-label', label));
+      const month = el('span', 'pt-term-label', label);
+      month.appendChild(tourSlot('home.term'));
+      row.appendChild(month);
       if (c.termStart && c.termEnd) {
         row.appendChild(el('span', 'pt-term-range', `${fmtDate(c.termStart)} – ${fmtDate(c.termEnd)}`));
       }
@@ -905,7 +911,8 @@ const NAV = [
       })();
       if (!dismissed) {
         const band = el('div', 'pt-announce');
-        band.appendChild(el('p', undefined, c.announcement));
+        band.dataset.tour = 'home.announcement';
+        band.append(el('p', undefined, c.announcement), tourSlot('home.announcement'));
         const x = el('button', 'pt-announce-close');
         x.setAttribute('aria-label', 'Dismiss announcement');
         x.appendChild(icon('close'));
@@ -930,6 +937,11 @@ const NAV = [
         const grid = el('div', 'pt-grid pt-grid-4');
         grid.dataset.tour = 'home.kpis';
         for (const m of picks) grid.appendChild(kpiCard(m, data.snapshots));
+        // The strip has no heading and every card in it is a link, so
+        // the "i" is laid over the corner of the first one, not in it.
+        const first = el('div', 'pt-tour-over pt-tour-over-kpi');
+        grid.prepend(first);
+        first.append(grid.children[1], tourSlot('home.kpis'));
         root.appendChild(grid);
       }
     }
@@ -991,8 +1003,14 @@ const NAV = [
     );
     // The two cards, named for the tutorial.
     const [mine, ours] = Array.from(cols.children) as HTMLElement[];
-    if (mine) mine.dataset.tour = 'home.todos';
-    if (ours) ours.dataset.tour = 'home.comingUp';
+    if (mine) {
+      mine.dataset.tour = 'home.todos';
+      q('h2', mine)?.appendChild(tourSlot('home.todos'));
+    }
+    if (ours) {
+      ours.dataset.tour = 'home.comingUp';
+      q('h2', ours)?.appendChild(tourSlot('home.comingUp'));
+    }
     root.appendChild(cols);
   }
 
@@ -1034,7 +1052,9 @@ const NAV = [
     const card = el('section', 'pt-card pt-goals');
     card.dataset.tour = 'home.goals';
     const head = el('div', 'pt-card-head');
-    head.appendChild(el('h2', undefined, '90-day goals'));
+    const h = el('h2', undefined, '90-day goals');
+    h.appendChild(tourSlot('home.goals'));
+    head.appendChild(h);
     card.appendChild(head);
 
     const body = el('div', 'pt-card-body');
@@ -1283,7 +1303,13 @@ const NAV = [
     const card = el('section', 'pt-card');
     const head = el('div', 'pt-card-head');
     head.appendChild(el('h2', undefined, title));
-    if (note) head.appendChild(el('span', 'pt-card-note', note));
+    if (note) {
+      // Only the to-do card has one: this week's tally.
+      const tally = el('span', 'pt-card-note', note);
+      tally.dataset.tour = 'home.todos.tally';
+      tally.appendChild(tourSlot('home.todos.tally'));
+      head.appendChild(tally);
+    }
     card.appendChild(head);
     const body = el('div', 'pt-card-body');
     const added = extra?.added ?? [];
@@ -1433,7 +1459,10 @@ const NAV = [
       act.appendChild(icon('check'));
       act.appendChild(el('span', undefined, 'Mark as posted'));
       act.addEventListener('click', () => openPostedSheet(c!));
-      wrap.append(btn, act);
+      act.dataset.tour = 'home.todos.markPosted';
+      const beside = el('span', 'pt-tour-beside');
+      beside.append(act, tourSlot('home.todos.markPosted'));
+      wrap.append(btn, beside);
       li.appendChild(wrap);
       return li;
     }
@@ -1574,8 +1603,11 @@ const NAV = [
     }
     body.appendChild(tags);
     if (ours) {
-      body.appendChild(el('p', 'pt-drawer-note',
-        'This one is ours. You can see where it stands; we move it and we tick it off.'));
+      const note = el('p', 'pt-drawer-note',
+        'This one is ours. You can see where it stands; we move it and we tick it off.');
+      note.dataset.tour = 'drawer.ours';
+      note.appendChild(tourSlot('drawer.ours'));
+      body.appendChild(note);
     }
 
     if (it.moment) {
@@ -1669,23 +1701,27 @@ const NAV = [
       const plan = el('button', 'pt-btn');
       plan.type = 'button';
       plan.dataset.planMoment = '1';
-      plan.style.marginTop = 'var(--pt-4)';
+      plan.dataset.tour = 'drawer.plan';
       plan.appendChild(icon('playbook'));
       plan.appendChild(el('span', undefined, 'Plan this with a playbook'));
       plan.addEventListener('click', () => { closeDrawer(); planEvent({ momentId: it.id }); });
-      body.appendChild(plan);
+      const beside = el('span', 'pt-tour-beside pt-tour-beside-btn');
+      beside.append(plan, tourSlot('drawer.plan'));
+      body.appendChild(beside);
     }
 
     if (canDragMoment(it) || canDragStep(it)) {
       const mv = el('button', 'pt-btn');
       mv.type = 'button';
-      mv.style.marginTop = 'var(--pt-4)';
+      mv.dataset.tour = 'drawer.move';
       mv.appendChild(icon('cal'));
       mv.appendChild(el('span', undefined, isMomentRow(it)
         ? 'Move this and its steps'
         : 'Move to another day'));
       mv.addEventListener('click', () => { closeDrawer(); openMoveSheet(it); });
-      body.appendChild(mv);
+      const beside = el('span', 'pt-tour-beside pt-tour-beside-btn');
+      beside.append(mv, tourSlot('drawer.move'));
+      body.appendChild(beside);
     }
 
     if (it.brief) {
@@ -2465,7 +2501,10 @@ const NAV = [
       link.type = 'url';
       link.placeholder = 'https://...';
       link.value = c.postLink ?? '';
-      form.appendChild(sheetField('Link to the post (optional)', link));
+      const field = sheetField('Link to the post (optional)', link);
+      field.dataset.tour = 'card.markPosted';
+      besideLabel(field, tourSlot('card.markPosted'));
+      form.appendChild(field);
       form.appendChild(el('p', 'pt-sheet-note', c.postDate
         ? `Post date stays ${fmtDate(c.postDate)}.`
         : 'We will set the post date to today.'));
@@ -2509,7 +2548,10 @@ const NAV = [
       link.required = true;
       link.placeholder = 'https://...';
       link.value = c.footageLink ?? '';
-      form.appendChild(sheetField('Link to the footage', link));
+      const field = sheetField('Link to the footage', link);
+      field.dataset.tour = 'card.addFootage';
+      besideLabel(field, tourSlot('card.addFootage'));
+      form.appendChild(field);
 
       const go = sheetSubmit(form, 'Send it over');
       form.addEventListener('submit', async (ev) => {
@@ -2962,6 +3004,8 @@ const NAV = [
     const label = el('label', 'pt-stepnote-label', theirs ? 'Their notes' : 'Your notes');
     (label as HTMLLabelElement).htmlFor = id;
     box.appendChild(label);
+    box.dataset.tour = 'drawer.notes';
+    besideLabel(box, tourSlot('drawer.notes'));
 
     if (!canWriteStepNote(it, VIEWER.role)) {
       const read = el('p', 'pt-stepnote-read', it.clientNotes || 'Nothing written yet.');
@@ -3327,8 +3371,11 @@ const NAV = [
     if (!pts.length) return null;
 
     const wrap = el('div');
+    wrap.dataset.tour = 'reports.shows';
     const h = el('div', 'pt-platform-head');
-    h.appendChild(el('h3', undefined, 'Shows'));
+    const name = el('h3', undefined, 'Shows');
+    name.appendChild(tourSlot('reports.shows'));
+    h.appendChild(name);
     h.appendChild(el('span', 'pt-platform-rule'));
     const link = el('a', 'pt-back');
     (link as HTMLAnchorElement).href = '#/reports/Shows';
@@ -3511,7 +3558,10 @@ const NAV = [
       const table = el('section', 'pt-card');
       table.style.marginTop = 'var(--pt-5)';
       const th = el('div', 'pt-card-head');
-      th.appendChild(el('h2', undefined, 'Every show'));
+      table.dataset.tour = 'reports.showsDetail';
+      const every = el('h2', undefined, 'Every show');
+      every.appendChild(tourSlot('reports.showsDetail'));
+      th.appendChild(every);
       table.appendChild(th);
       const tb = el('div', 'pt-card-body');
       const dl = el('dl', 'pt-deflist');
@@ -3590,7 +3640,9 @@ const NAV = [
       const val = el('div', 'pt-score-value pt-num', String(snap.growthScore));
       val.appendChild(el('span', undefined, ' / 40'));
       text.appendChild(val);
-      text.appendChild(el('div', 'pt-section-title', 'Growth score'));
+      const name = el('div', 'pt-section-title', 'Growth score');
+      name.appendChild(tourSlot('reports.growthScore'));
+      text.appendChild(name);
       if (snap.dataSource.length) {
         text.appendChild(el('p', 'pt-score-note', `Measured from ${snap.dataSource.join(' and ').toLowerCase()}.`));
       }
@@ -3609,6 +3661,8 @@ const NAV = [
       p.appendChild(el('strong', undefined, 'This is your baseline. '));
       p.appendChild(el('span', undefined,
         `Every number below is the starting point we measure against. Your trend starts with your first monthly report on ${firstReportDate(snap)}.`));
+      p.appendChild(tourSlot('reports.baselineNote'));
+      note.dataset.tour = 'reports.baselineNote';
       note.appendChild(p);
       wrap.appendChild(note);
     }
@@ -3620,7 +3674,9 @@ const NAV = [
     /* platform groups */
     for (const g of groupMetrics(snap)) {
       const h = el('div', 'pt-platform-head');
-      h.appendChild(el('h3', undefined, g.platform === 'Other' ? 'Audience you own' : g.platform));
+      const name = el('h3', undefined, g.platform === 'Other' ? 'Audience you own' : g.platform);
+      if (!wrap.querySelector('[data-tour="reports.platforms"]')) name.appendChild(tourSlot('reports.platforms'));
+      h.appendChild(name);
       h.appendChild(el('span', 'pt-platform-rule'));
       if (g.platform !== 'Other') {
         const link = el('a', 'pt-back');
@@ -3713,7 +3769,9 @@ const NAV = [
     const card = el('section', 'pt-card pt-docs');
     card.dataset.tour = 'reports.documents';
     const head = el('div', 'pt-card-head');
-    head.appendChild(el('h2', undefined, 'Documents'));
+    const name = el('h2', undefined, 'Documents');
+    name.appendChild(tourSlot('reports.documents'));
+    head.appendChild(name);
     head.appendChild(el('span', 'pt-card-note', 'Yours to keep'));
     card.appendChild(head);
 
@@ -4199,9 +4257,11 @@ const NAV = [
     // "This month" was a guess. A baseline is a single reading on one
     // day, and every rolling metric under it covers 28 days, so the
     // heading says which.
-    h.appendChild(el('h3', undefined, /baseline/i.test(snap.type ?? '')
+    const name = el('h3', undefined, /baseline/i.test(snap.type ?? '')
       ? `Baseline · ${fmtDateShort(snap.date)}`
-      : 'Last 28 days'));
+      : 'Last 28 days');
+    name.appendChild(tourSlot('reports.headline'));
+    h.appendChild(name);
     h.appendChild(el('span', 'pt-platform-rule'));
     wrap.appendChild(h);
 

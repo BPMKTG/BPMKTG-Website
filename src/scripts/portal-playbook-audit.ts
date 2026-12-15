@@ -16,7 +16,7 @@
    to an endpoint that checks the session before it sends a byte.
    ────────────────────────────────────────────────────────────── */
 
-import { el, fmtDateShort, icon } from './portal-dom';
+import { el, fmtDateShort, icon, tourSlot } from './portal-dom';
 
 export interface AuditInfo {
   url: string;
@@ -82,8 +82,9 @@ function cardShell(title: string, summary: string = AUDIT_SUMMARY): { card: HTML
   const mark = el('div', 'pt-audit-mark');
   mark.appendChild(icon('playbook'));
   const text = el('div', 'pt-audit-text');
-  text.appendChild(el('h2', undefined, title));
-  text.appendChild(el('p', 'pt-audit-sum', summary));
+  const name = el('h2', undefined, title);
+  name.appendChild(tourSlot('playbooks.audit'));
+  text.append(name, el('p', 'pt-audit-sum', summary));
   card.append(mark, text);
   return { card, text };
 }

@@ -20,7 +20,7 @@ import {
   tallyLabel, type Delivery, type DeliveryGroup, type DeliveryMoment, type DeliveryStage,
 } from '../data/deliveries';
 import type { ContentViewApi } from './portal-content-view';
-import { el, icon } from './portal-dom';
+import { el, icon, tourSlot } from './portal-dom';
 import { openSheet, sheetField, sheetSubmit } from './portal-sheet';
 
 /** One client's deliveries. HQ across a roster has several. */
@@ -203,7 +203,9 @@ export function createDeliveries(host: DeliveriesHost): (view: ContentViewApi) =
     const head = el('div', 'pt-deliv-top');
     const text = el('div', 'pt-deliv-toptext');
     if (many) text.appendChild(el('span', 'pt-deliv-who', client.name));
-    text.appendChild(el('h2', undefined, admin() ? 'Deliveries' : 'What we are finishing for you'));
+    const name = el('h2', undefined, admin() ? 'Deliveries' : 'What we are finishing for you');
+    name.appendChild(tourSlot('content.deliveries'));
+    text.appendChild(name);
     text.appendChild(el('p', 'pt-deliv-sum', tally.total
       ? `${tallyLabel(tally)}. Photo sets are edited and footage is color graded, then handed over for ${admin() ? 'them' : 'you'} to post.`
       : (admin()

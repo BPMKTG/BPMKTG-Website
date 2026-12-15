@@ -3,6 +3,8 @@
 //
 //   a step whose attribute is nowhere      its feature was moved or removed
 //   an attribute with no step              a feature nobody has explained
+//   an "i" with no tourSlot, or a tourSlot   an icon that would never show
+//   with no "i"
 //   a launch switch on over placeholders   words nobody has written
 //
 // Run by `npm test`, and on its own with `npm run test:tour`.
@@ -26,25 +28,28 @@ const files = [];
 const MARKUP = /data-tour="([a-zA-Z0-9.]+)"/g;
 const SCRIPT = /\.dataset\.tour\s*=\s*'([a-zA-Z0-9.]+)'/g;
 // A file's own tuple of anchors (the Files cards), one literal each.
-const LITERAL = /'((?:shell|home|calendar|content|vault|playbooks|reports|files|hq)\.[a-zA-Z0-9.]+)'/g;
+const LITERAL = /'(files\.[a-zA-Z0-9.]+)'/g;
+// The place an "i" goes.
+const SLOT = /tourSlot\(\s*'([a-zA-Z0-9.]+)'/g;
 
 const anchors = new Set();
+const slots = new Set();
 for (const f of files) {
   if (f.endsWith('data/tutorial.ts') || f.endsWith('scripts/portal-tour.ts')) continue;
   const text = readFileSync(f, 'utf8');
   for (const re of [MARKUP, SCRIPT]) for (const m of text.matchAll(re)) anchors.add(m[1]);
   // Only where the file sets the attribute from a variable.
   if (/\.dataset\.tour\s*=\s*[a-z]/.test(text)) {
-    const known = new Set(lib.TOUR_STEPS.map((s) => s.id));
-    for (const m of text.matchAll(LITERAL)) if (known.has(m[1]) || /^files\./.test(m[1])) anchors.add(m[1]);
+    for (const m of text.matchAll(LITERAL)) anchors.add(m[1]);
   }
+  for (const m of text.matchAll(SLOT)) slots.add(m[1]);
 }
 
-const problems = lib.tourProblems([...anchors]);
+const problems = lib.tourProblems([...anchors], lib.TOUR_LAUNCHED, lib.TOUR_STEPS, [...slots]);
 const steps = lib.TOUR_STEPS.length;
 if (problems.length) {
   console.log(`tutorial check: ${problems.length} problem${problems.length === 1 ? '' : 's'}`);
   for (const p of problems) console.log(`  FAIL ${p}`);
   process.exit(1);
 }
-console.log(`tutorial check: ${steps} steps, ${anchors.size} anchors, all matched. Switches: client ${lib.TOUR_LAUNCHED.client ? 'on' : 'off'}, hq ${lib.TOUR_LAUNCHED.hq ? 'on' : 'off'}.`);
+console.log(`tutorial check: ${steps} steps, ${anchors.size} anchors, ${slots.size} info icons, all matched. Switches: client ${lib.TOUR_LAUNCHED.client ? 'on' : 'off'}, hq ${lib.TOUR_LAUNCHED.hq ? 'on' : 'off'}.`);

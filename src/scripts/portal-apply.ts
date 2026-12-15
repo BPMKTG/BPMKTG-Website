@@ -19,7 +19,7 @@
    ──────────────────────────────────────────────────────────── */
 
 import { clientTypeById, momentTypesFor } from '../data/client-types';
-import { el, icon } from './portal-dom';
+import { el, icon, tourSlot, besideLabel } from './portal-dom';
 import { openSheet, sheetField, sheetSubmit } from './portal-sheet';
 
 export interface ApplyAnswer { ok: boolean; json: Record<string, any> | null }
@@ -118,7 +118,10 @@ export function openApplyFlow(host: ApplyHost, preset: ApplyPreset = {}) {
     /* ── which moment ── */
     const pick = el('select', 'pt-select pt-select-wide') as HTMLSelectElement;
     pick.dataset.applyMoment = '1';
-    form.appendChild(sheetField(admin ? 'Moment' : 'Which moment', pick));
+    const which = sheetField(admin ? 'Moment' : 'Which moment', pick);
+    which.dataset.tour = 'apply.moment';
+    besideLabel(which, tourSlot('apply.moment'));
+    form.appendChild(which);
 
     const fresh = el('div', 'pt-apply-new');
     fresh.dataset.applyNew = '1';
@@ -147,11 +150,13 @@ export function openApplyFlow(host: ApplyHost, preset: ApplyPreset = {}) {
     /* ── which playbooks ── */
     const books = el('fieldset', 'pt-apply-books');
     books.dataset.applyBooks = '1';
+    books.dataset.tour = 'apply.books';
     form.appendChild(books);
 
     /* ── the preview ── */
     const preview = el('div', 'pt-apply-preview');
     preview.dataset.applyPreview = '1';
+    preview.dataset.tour = 'apply.preview';
     form.appendChild(preview);
 
     const go = sheetSubmit(form, 'Nothing to create');
@@ -211,7 +216,9 @@ export function openApplyFlow(host: ApplyHost, preset: ApplyPreset = {}) {
       books.replaceChildren();
       books.hidden = pick.value === NEW;
       if (books.hidden) return;
-      books.appendChild(el('legend', 'pt-field-label', admin ? 'Playbooks' : 'Plan it with a playbook'));
+      const legend = el('legend', 'pt-field-label', admin ? 'Playbooks' : 'Plan it with a playbook');
+      legend.appendChild(tourSlot('apply.books'));
+      books.appendChild(legend);
       if (!names.length) {
         books.appendChild(el('p', 'pt-sheet-note', 'There are no playbooks for this kind of client yet.'));
         return;
@@ -302,7 +309,9 @@ export function openApplyFlow(host: ApplyHost, preset: ApplyPreset = {}) {
         const sec = el('section', 'pt-apply-book-preview');
         sec.dataset.playbook = name;
         const head = el('div', 'pt-apply-head');
-        head.appendChild(el('h3', undefined, name));
+        const title = el('h3', undefined, name);
+        if (!preview.firstChild) title.appendChild(tourSlot('apply.preview'));
+        head.appendChild(title);
         sec.appendChild(head);
         if (!p) { sec.appendChild(el('p', 'pt-sheet-note', 'Working out the steps…')); preview.appendChild(sec); continue; }
         if (!p.ok) { sec.appendChild(el('p', 'pt-pb-warn', String(p.message ?? p.detail ?? 'Could not plan that.'))); preview.appendChild(sec); continue; }

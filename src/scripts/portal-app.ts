@@ -18,7 +18,7 @@
    notifications", and never when a page loads.
    ───────────────────────────────────────────────── */
 
-import { el, icon } from './portal-dom';
+import { el, icon, tourSlot } from './portal-dom';
 import { openSheet } from './portal-sheet';
 
 /* ── where are we ─────────────────────────────────────────────── */
@@ -201,7 +201,10 @@ export function installCard(opts: { admin: boolean }): HTMLElement | null {
   });
 
   const text = el('div', 'pt-app-text');
-  text.appendChild(el('strong', undefined, 'Put Blueprint on your home screen'));
+  const title = el('strong', undefined, 'Put Blueprint on your home screen');
+  title.appendChild(tourSlot('shell.install'));
+  text.appendChild(title);
+  card.dataset.tour = 'shell.install';
 
   if (ios) {
     text.appendChild(el('p', undefined, 'It opens like an app, and it can tell you when something needs your review.'));
@@ -303,7 +306,10 @@ export function notificationSheet(opts: { url: string; toast: (text: string, bad
         row.append(box, el('span', undefined, k.label));
         list.appendChild(row);
       }
-      body.appendChild(list);
+      list.dataset.tour = 'notify.kinds';
+      const over = el('div', 'pt-tour-over');
+      over.append(list, tourSlot('notify.kinds'));
+      body.appendChild(over);
       const off = el('button', 'pt-btn pt-btn-sm', 'Turn off on this device') as HTMLButtonElement;
       off.type = 'button';
       off.addEventListener('click', async () => {

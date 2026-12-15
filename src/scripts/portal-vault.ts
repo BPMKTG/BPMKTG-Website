@@ -33,7 +33,7 @@ import {
   sortFiles, syncLineFor, thumbUrl, useTitle, vaultDateLabel, viewById,
   type Playable, type ShowGaps, type VaultFile, type VaultFilter, type VaultSyncStatus, type VaultUse, type VaultView,
 } from '../data/vault';
-import { clear, el, icon } from './portal-dom';
+import { clear, el, icon, tourSlot, besideLabel } from './portal-dom';
 import { showWhole } from './portal-picture';
 
 /* ── asking the server ────────────────────────────────────────── */
@@ -647,6 +647,7 @@ export function mountVault(root: HTMLElement, o: VaultOptions): VaultMount {
   function gapsStrip(g: ShowGaps): HTMLElement {
     const strip = el('div', 'vt-gaps');
     strip.dataset.gaps = g.show;
+    strip.dataset.tour = 'vault.byMoment';
     const box = (n: number, label: string): void => {
       const b = el('div', `vt-gap${n ? '' : ' vt-gap-empty'}`);
       b.append(el('span', 'vt-gap-n', String(n)), el('span', 'vt-gap-label', label));
@@ -656,6 +657,7 @@ export function mountVault(root: HTMLElement, o: VaultOptions): VaultMount {
     box(g.vertical, 'Vertical video');
     box(g.horizontal, 'Horizontal video');
     if (g.unsorted) strip.appendChild(el('span', 'vt-gap-aside', `${plural(g.unsorted, 'file')} still unsorted`));
+    strip.appendChild(tourSlot('vault.byMoment'));
     return strip;
   }
 
@@ -1005,9 +1007,12 @@ export function mountVault(root: HTMLElement, o: VaultOptions): VaultMount {
     if (!chosen.length) { toast('Those files are missing from Drive, so they cannot be used.', true); return; }
     if (chosen.length > MAX_USE_IDS) { toast(`A post holds up to ${MAX_USE_IDS} files. Pick fewer.`, true); return; }
     const s = openSheet('Use in a post');
-    s.body.appendChild(el('p', 'vt-use-line', chosen.length === 1
+    const line = el('p', 'vt-use-line', chosen.length === 1
       ? 'This makes a new Idea in the Content Pipeline with this file attached.'
-      : `This makes a new Idea in the Content Pipeline with these ${chosen.length} files as its slides, in the order you picked them.`));
+      : `This makes a new Idea in the Content Pipeline with these ${chosen.length} files as its slides, in the order you picked them.`);
+    line.dataset.tour = 'vault.use';
+    line.appendChild(tourSlot('vault.use'));
+    s.body.appendChild(line);
     const strip = el('div', 'vt-use-strip');
     chosen.slice(0, 8).forEach((f, i) => {
       const t = el('span', 'vt-use-thumb');
@@ -1380,6 +1385,8 @@ export function mountVault(root: HTMLElement, o: VaultOptions): VaultMount {
       star.setAttribute('aria-pressed', String(f.star));
       acts.append(orig, star);
       if (!f.missing) acts.appendChild(button('pt-btn pt-btn-sm pt-btn-primary', 'Use in a post', () => useSheet([f.id])));
+      acts.dataset.tour = 'vault.viewer.actions';
+      acts.appendChild(tourSlot('vault.viewer.actions'));
       side.appendChild(acts);
 
       /* tags */
@@ -1409,12 +1416,19 @@ export function mountVault(root: HTMLElement, o: VaultOptions): VaultMount {
         void save([f.id], { tagsAdd: [t] }).then(() => { drawSide(byId.get(f.id) ?? f); (side.querySelector('.vt-tag-add') as HTMLInputElement | null)?.focus(); });
       });
       tagBox.append(set, add);
+      tagBox.dataset.tour = 'vault.viewer.tags';
+      besideLabel(tagBox, tourSlot('vault.viewer.tags'));
       side.appendChild(tagBox);
 
       /* notes */
-      const noteBox = el('label', 'vt-field');
-      noteBox.appendChild(el('span', 'pt-field-label', 'Notes'));
+      const noteBox = el('div', 'vt-field');
+      const noteLabel = el('label', 'pt-field-label', 'Notes');
+      noteLabel.htmlFor = 'vt-notes';
+      noteBox.appendChild(noteLabel);
+      noteBox.dataset.tour = 'vault.viewer.notes';
+      besideLabel(noteBox, tourSlot('vault.viewer.notes'));
       const area = el('textarea', 'pt-input pt-textarea');
+      area.id = 'vt-notes';
       area.rows = 3;
       area.maxLength = 2000;
       area.value = f.notes;

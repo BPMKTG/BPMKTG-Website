@@ -39,7 +39,7 @@ import {
 import { contentPhase, type ContentPhase } from '../data/portal-content';
 import {
   clear, el, fmtDate, fmtDateShort, fmtDayLong, icon, isNarrow, isoOf,
-  keyOf, q, qq, sameDay, show, todayStart, DOW, MONTHS,
+  keyOf, q, qq, sameDay, show, todayStart, DOW, MONTHS, tourSlot,
 } from './portal-dom';
 
 /** A calendar row that is really a Content Pipeline card. The calendar
@@ -609,6 +609,9 @@ export function createCalendar(H: CalendarHost) {
     }
     row.append(tabs, el('span', 'pt-toolbar-spacer'));
 
+    const filters = el('div', 'pt-cal-filters');
+    filters.dataset.tour = 'calendar.filters';
+
     /* bucket, multi-select, in the Notion colours */
     if (H.schema().bucket.length) {
       const d = el('details', 'pt-multi') as HTMLDetailsElement;
@@ -641,7 +644,7 @@ export function createCalendar(H: CalendarHost) {
         panel.appendChild(clear);
       }
       d.appendChild(panel);
-      row.appendChild(d);
+      filters.appendChild(d);
     }
 
     const list = campaigns();
@@ -665,7 +668,7 @@ export function createCalendar(H: CalendarHost) {
         CAL.selected = null;
         drawCalendar();
       });
-      row.appendChild(camp);
+      filters.appendChild(camp);
     }
 
     const phase = el('select', 'pt-select') as HTMLSelectElement;
@@ -681,7 +684,8 @@ export function createCalendar(H: CalendarHost) {
       CAL.selected = null;
       drawCalendar();
     });
-    row.appendChild(phase);
+    filters.append(phase, tourSlot('calendar.filters'));
+    row.appendChild(filters);
 
     if (!isNarrow() && CAL.view !== 'agenda') {
       const n = unscheduled().length;
@@ -1164,7 +1168,10 @@ export function createCalendar(H: CalendarHost) {
             ev.stopPropagation();
             openPopover(more, day, dayItems);
           });
-          cell.appendChild(more);
+          more.dataset.tour = 'calendar.more';
+          const beside = el('span', 'pt-tour-beside');
+          beside.append(more, tourSlot('calendar.more'));
+          cell.appendChild(beside);
         }
         dayDropTarget(cell, day);
       }

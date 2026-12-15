@@ -28,7 +28,7 @@ import {
 } from '../data/portal-content';
 import { MEDIA_ICON } from './portal-board';
 import type { ContentViewApi } from './portal-content-view';
-import { el, icon } from './portal-dom';
+import { el, icon, tourSlot } from './portal-dom';
 import { openSheet, sheetField, sheetSubmit } from './portal-sheet';
 
 /** One client's worth of cards. HQ across a roster has several. */
@@ -228,7 +228,7 @@ export function createCounter(host: CounterHost): (view: ContentViewApi) => HTML
       if (open.has(group.key)) open.delete(group.key); else open.add(group.key);
       host.redraw();
     });
-    head.appendChild(main);
+    head.append(main, tourSlot('content.counter'));
 
     if (admin) {
       const note = el('div', 'pt-count-note');

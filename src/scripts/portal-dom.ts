@@ -57,6 +57,27 @@ export const icon = (name: string, cls?: string): SVGSVGElement => {
   return s;
 };
 
+/* ── the tutorial's "i" ─────────────────────────────────────────
+   Where a feature's info icon goes. Empty, and taking no room, until
+   the tutorial (portal-tour.ts) puts the icon in it. Never inside a
+   link or a button: it goes beside one. */
+export const tourSlot = (id: string): HTMLElement => {
+  const s = el('span', 'pt-tour-slot');
+  s.dataset.tourInfo = id;
+  return s;
+};
+
+/** Put a slot beside a field's label, not in it: a label passes a tap
+ *  on to its control. */
+export const besideLabel = (field: HTMLElement, slot: HTMLElement): void => {
+  const label = field.querySelector('label, legend, .pt-field-label');
+  if (!label) return;
+  if (label.parentElement?.classList.contains('pt-field-head')) { label.after(slot); return; }
+  const line = el('div', 'pt-tour-line');
+  label.replaceWith(line);
+  line.append(label, slot);
+};
+
 /* ── dates, as a person reads them ──────────────────────────────
    Local time, from a Date. HQ's own date helpers read an ISO day
    string at UTC instead, which is the right thing for a row that is

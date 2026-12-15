@@ -40,7 +40,7 @@ import {
 import { driveFileId } from '../data/preview';
 import { showsSlides } from '../data/slides';
 import { MEDIA_ICON } from './portal-board';
-import { el, icon } from './portal-dom';
+import { el, icon, tourSlot, besideLabel } from './portal-dom';
 import { previewBox } from './portal-preview';
 import { slidesBlock } from './portal-slides';
 import {
@@ -83,6 +83,8 @@ function fact(label: string, value: string): HTMLElement {
 
 function threadEl(host: DrawerHost, c: PortalContentItem): HTMLElement {
   const { wrap, tick, slot } = fieldShell('Feedback');
+  wrap.dataset.tour = 'card.feedback';
+  besideLabel(wrap, tourSlot('card.feedback'));
   const notes = parseFeedback(c.feedback);
   const list = el('ol', 'pt-thread');
   if (!notes.length) {
@@ -200,7 +202,14 @@ export function fillContentDrawer(host: DrawerHost, c: PortalContentItem, body: 
   const slides = slidesBlock(c, host.slugOf?.(c) ?? null, {
     edit: admin, toast: host.toast, changed: host.slidesChanged,
   });
-  if (slides) body.appendChild(slides);
+  if (slides) {
+    const viewer = slides.querySelector<HTMLElement>('.pt-slides') ?? (slides.matches('.pt-slides') ? slides : null);
+    if (viewer) {
+      viewer.dataset.tour = 'card.slides';
+      viewer.appendChild(tourSlot('card.slides'));
+    }
+    body.appendChild(slides);
+  }
   if (c.editLink && !showsSlides(c)) {
     const frame = previewBox(c, host.slugOf?.(c) ?? null);
     if (frame) body.appendChild(frame);
@@ -224,12 +233,15 @@ export function fillContentDrawer(host: DrawerHost, c: PortalContentItem, body: 
   // where a card can be rather than a short list that reads like the
   // rest do not exist. Picking one that is ours to set is answered out
   // loud; the server refuses it again either way.
-  body.appendChild(selectEditor('Status', c.status, schema.status, null, (v, tick) => {
+  const status = selectEditor('Status', c.status, schema.status, null, (v, tick) => {
     if (!v || v === c.status) return;
     const may = admin || canClientMove(c.status, v, whoOf(c));
     if (!may) { host.toast(DRAG_BLOCKED, true); fillContentDrawer(host, c, clearNode(body)); return; }
     void save({ status: v }, { status: v }, tick);
-  }));
+  });
+  status.dataset.tour = 'card.status';
+  besideLabel(status, tourSlot('card.status'));
+  body.appendChild(status);
 
   /* 4 ── what goes out ── */
   if (owns && schema.media.length) {
@@ -238,14 +250,20 @@ export function fillContentDrawer(host: DrawerHost, c: PortalContentItem, body: 
   } else {
     body.appendChild(fact('Media', media));
   }
-  body.appendChild(textField('Caption', c.caption, 'The caption that goes with it', MAX_TEXT,
-    (v, tick) => save({ caption: v }, { caption: v }, tick), { lines: 4 }));
+  const caption = textField('Caption', c.caption, 'The caption that goes with it', MAX_TEXT,
+    (v, tick) => save({ caption: v }, { caption: v }, tick), { lines: 4 });
+  caption.dataset.tour = 'card.caption';
+  besideLabel(caption, tourSlot('card.caption'));
+  body.appendChild(caption);
   body.appendChild(textField('On-screen text', c.onScreenText, 'What the viewer reads', MAX_TEXT,
     (v, tick) => save({ onScreenText: v }, { onScreenText: v }, tick), { lines: 3 }));
 
   /* 5 ── the links ── */
-  body.appendChild(urlField('Footage link', c.footageLink, 'Paste the Drive or iCloud link',
-    (v, tick) => save({ footageLink: v }, { footageLink: v }, tick)));
+  const footage = urlField('Footage link', c.footageLink, 'Paste the Drive or iCloud link',
+    (v, tick) => save({ footageLink: v }, { footageLink: v }, tick));
+  footage.dataset.tour = 'card.links';
+  besideLabel(footage, tourSlot('card.links'));
+  body.appendChild(footage);
   body.appendChild(urlField('Post link', c.postLink, 'Paste the link to the live post',
     (v, tick) => save({ postLink: v }, { postLink: v }, tick)));
 
@@ -309,7 +327,11 @@ export function fillContentDrawer(host: DrawerHost, c: PortalContentItem, body: 
   more.appendChild(textField('Notes', c.notes, 'Anything we should know', MAX_TEXT,
     (v, tick) => save({ notes: v }, { notes: v }, tick), { lines: 3 }));
   if (c.source) more.appendChild(fact('Source', c.source));
-  body.appendChild(more);
+  more.dataset.tour = 'card.more';
+  // Over the row, not in it: a tap on the row opens it.
+  const over = el('div', 'pt-tour-over pt-tour-over-more');
+  over.append(more, tourSlot('card.more'));
+  body.appendChild(over);
 }
 
 /** Empty a node and hand it back, for a redraw in place. */

@@ -24,7 +24,7 @@ import { MEDIA_ICON } from './portal-board';
 import { previewBox } from './portal-preview';
 import { slidesBlock } from './portal-slides';
 import { showsSlides } from '../data/slides';
-import { el, icon } from './portal-dom';
+import { el, icon, tourSlot } from './portal-dom';
 
 export interface ReviewHost {
   items: () => PortalContentItem[];
@@ -113,7 +113,9 @@ export function createReviewStrip(host: ReviewHost): () => HTMLElement | null {
     sec.dataset.tour = 'content.review';
     sec.setAttribute('aria-label', 'Needs your review');
     const head = el('div', 'pt-reviewstrip-head');
-    head.append(el('h2', undefined, 'Needs your review'),
+    const name = el('h2', undefined, 'Needs your review');
+    name.appendChild(tourSlot('content.review'));
+    head.append(name,
                 el('span', 'pt-board-count pt-num', String(waiting.length)));
     sec.appendChild(head);
     const row = el('div', 'pt-reviewstrip-row');

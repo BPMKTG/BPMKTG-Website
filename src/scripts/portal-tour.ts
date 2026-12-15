@@ -68,9 +68,9 @@ export interface Tour {
   unseenHere: () => number;
   /** One step on its own, with no counter and no Next. */
   showOne: (id: string) => void;
-  /** Keep an "i" beside every feature flagged for one, inside this
-   *  part of the page, however often it is redrawn. */
-  watch: (root: HTMLElement) => void;
+  /** Keep an "i" beside every feature that carries one, on the page
+   *  and in every drawer and sheet, however often it is redrawn. */
+  watch: () => void;
   active: () => boolean;
   stop: () => void;
 }
@@ -78,14 +78,19 @@ export interface Tour {
 const PHONE = '(max-width: 640px)';
 const GAP = 12;
 
+const showing = (n: HTMLElement): boolean =>
+  !!n.getClientRects().length && getComputedStyle(n).visibility !== 'hidden';
+
 /** The element a step points at, if it is on the page and showing. */
-function find(id: string): HTMLElement | null {
-  const all = document.querySelectorAll<HTMLElement>(`[data-tour="${id}"]`);
-  for (const n of all) {
-    if (n.getClientRects().length && getComputedStyle(n).visibility !== 'hidden') return n;
-  }
+function findIn(root: ParentNode, id: string): HTMLElement | null {
+  for (const n of root.querySelectorAll<HTMLElement>(`[data-tour="${id}"]`)) if (showing(n)) return n;
   return null;
 }
+
+/** What opens over the page. The same feature can be on the page and
+ *  in one of these, and each gets its own "i". */
+const OVER = '[role="dialog"], .pt-popover';
+const layerOf = (n: Element): Element => n.closest(OVER) ?? document.body;
 
 export function createTour(host: TourHost): Tour {
   const words = TOUR_WORDS[host.audience];
@@ -102,7 +107,11 @@ export function createTour(host: TourHost): Tour {
     /** The side they were on when the tutorial reached a tab with
      *  two, to be put back when it leaves that tab. */
     home: { page: string; side: string } | null;
+    /** Opened from an "i": the drawer or sheet that "i" is in. */
+    within: Element | null;
   } = null;
+
+  const find = (id: string): HTMLElement | null => findIn(run?.within ?? document, id);
 
   let shade: HTMLElement | null = null;
   let ring: HTMLElement | null = null;
@@ -180,7 +189,12 @@ export function createTour(host: TourHost): Tour {
     document.body.append(shade, ring, box);
     // One step on its own closes when anything else is tapped.
     shade.addEventListener('click', () => { if (run?.mode === 'one') stop(); });
-    document.addEventListener('keydown', onKey, true);
+    // A tap on any of this is the tutorial's alone: a popover that
+    // closes on a tap elsewhere would go from under its own "i".
+    for (const n of [shade, box]) n.addEventListener('click', (ev) => ev.stopPropagation());
+    // On the window, ahead of any drawer or sheet that is open, so
+    // Escape closes this and not the thing it is explaining.
+    window.addEventListener('keydown', onKey, true);
     window.addEventListener('scroll', place, { passive: true, capture: true });
     window.addEventListener('resize', place);
     window.addEventListener('hashchange', onHash);
@@ -192,7 +206,7 @@ export function createTour(host: TourHost): Tour {
   function teardown() {
     window.clearInterval(timer);
     window.clearTimeout(waiting);
-    document.removeEventListener('keydown', onKey, true);
+    window.removeEventListener('keydown', onKey, true);
     window.removeEventListener('scroll', place, true);
     window.removeEventListener('resize', place);
     window.removeEventListener('hashchange', onHash);
@@ -385,9 +399,13 @@ export function createTour(host: TourHost): Tour {
       end('exit');
       return;
     }
-    if (!run || run.mode === 'one') return;
-    if (ev.key === 'ArrowRight') { ev.preventDefault(); ahead().go(); return; }
-    if (ev.key === 'ArrowLeft') { ev.preventDefault(); if (run.i > 0) show(run.i - 1); return; }
+    // Nothing typed here is for the page or the drawer behind it.
+    ev.stopPropagation();
+    if (!run) return;
+    if (run.mode !== 'one') {
+      if (ev.key === 'ArrowRight') { ev.preventDefault(); ahead().go(); return; }
+      if (ev.key === 'ArrowLeft') { ev.preventDefault(); if (run.i > 0) show(run.i - 1); return; }
+    }
     if (ev.key === 'Tab') {
       // Focus stays in the box: the page behind it is not to be used.
       const stops = Array.from(box.querySelectorAll<HTMLElement>('button:not([disabled])'));
@@ -440,10 +458,10 @@ export function createTour(host: TourHost): Tour {
 
   function stop() { if (run) end('exit'); else teardown(); }
 
-  function begin(mode: TourMode | 'one', page: string, list: TourStep[]) {
-    const back = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  function begin(mode: TourMode | 'one', page: string, list: TourStep[], from: HTMLElement | null = null) {
+    const back = from ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
     if (run) end('exit');
-    run = { mode, page, list, i: 0, back, home: null };
+    run = { mode, page, list, i: 0, back, home: null, within: from ? layerOf(from) : null };
     noteHome(page);
     build();
     if (mode !== 'one') send({ event: 'start', mode, page });
@@ -462,7 +480,7 @@ export function createTour(host: TourHost): Tour {
     if (!first) return;
     const back = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     if (run) end('exit');
-    run = { mode: 'full', page: first, list: [], i: 0, back, home: null };
+    run = { mode: 'full', page: first, list: [], i: 0, back, home: null, within: null };
     build();
     send({ event: 'start', mode: 'full', page: first });
     openPage(first);
@@ -515,57 +533,79 @@ export function createTour(host: TourHost): Tour {
     waiting = window.setTimeout(look, 120);
   }
 
-  function showOne(id: string) {
+  function showOne(id: string, from: HTMLElement | null = null) {
     const step = tourStep(host.audience, id);
-    if (!step || !find(id)) return;
-    begin('one', host.page(), [step]);
+    if (!step || !findIn(from ? layerOf(from) : document, id)) return;
+    begin('one', host.page(), [step], from);
   }
 
   /* ── the "i" beside a feature ────────────────────────────────── */
 
-  const SLOT = 'h1, h2, h3';
-  const inControl = (n: Element): boolean => !!n.closest('a, button, summary');
-
-  /** Where a feature's icon goes: a place marked for it, else the
-   *  feature's own heading. Never inside a link or a button. */
-  function slotOf(anchor: HTMLElement): HTMLElement | null {
-    const marked = anchor.querySelector<HTMLElement>('[data-tour-info]');
-    if (marked) return marked;
-    for (const h of anchor.querySelectorAll<HTMLElement>(SLOT)) if (!inControl(h)) return h;
+  /** The feature's own place for an icon: in it, or beside it. */
+  function slotOf(anchor: HTMLElement, id: string, layer: Element): HTMLElement | null {
+    for (let at: HTMLElement | null = anchor; at; at = at.parentElement) {
+      const slot = at.querySelector<HTMLElement>(`[data-tour-info="${id}"]`);
+      if (slot) return slot;
+      if (at === layer) return null;
+    }
     return null;
   }
 
-  function decorate(root: HTMLElement) {
-    for (const step of tourInfoSteps(host.audience, host.type())) {
-      for (const anchor of root.querySelectorAll<HTMLElement>(`[data-tour="${step.id}"]`)) {
-        const slot = slotOf(anchor);
-        if (!slot || slot.querySelector('.pt-tour-i')) continue;
-        const b = el('button', 'pt-tour-i');
-        b.type = 'button';
-        b.dataset.tourI = step.id;
-        b.setAttribute('aria-label', `About: ${tourText(step, host.type()).title}`);
-        b.appendChild(icon('info'));
-        b.addEventListener('click', (ev) => {
-          ev.preventDefault();
-          ev.stopPropagation();
-          showOne(step.id);
-        });
-        slot.appendChild(b);
+  function iconFor(step: TourStep): HTMLElement {
+    const b = el('button', 'pt-tour-i');
+    b.type = 'button';
+    b.dataset.tourI = step.id;
+    b.setAttribute('aria-label', `About: ${tourText(step, host.type()).title}`);
+    b.appendChild(icon('info'));
+    // What it sits on must not hear any of it: not the tap, and not
+    // the press that starts a drag. Keys are left alone: Escape on an
+    // icon still closes the drawer it is in.
+    for (const kind of ['pointerdown', 'mousedown', 'touchstart'] as const) {
+      b.addEventListener(kind, (ev) => ev.stopPropagation(), { passive: true });
+    }
+    b.addEventListener('click', (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      showOne(step.id, b);
+    });
+    return b;
+  }
+
+  /** One "i" for each feature that is showing, on the first of it
+   *  when there are several: once on the page, and once in whatever
+   *  is open over it. */
+  function decorate() {
+    const steps = new Map(tourInfoSteps(host.audience, host.type()).map((s) => [s.id, s]));
+    const done = new Map<Element, Set<string>>();
+    for (const anchor of document.querySelectorAll<HTMLElement>('[data-tour]')) {
+      const step = steps.get(anchor.dataset.tour ?? '');
+      if (!step) continue;
+      const layer = layerOf(anchor);
+      const had = done.get(layer) ?? new Set<string>();
+      if (had.has(step.id) || !showing(anchor)) continue;
+      const slot = slotOf(anchor, step.id, layer);
+      if (!slot) continue;
+      had.add(step.id);
+      done.set(layer, had);
+      for (const old of layer.querySelectorAll(`[data-tour-i="${step.id}"]`)) {
+        if (old.parentElement !== slot && layerOf(old) === layer) old.remove();
       }
+      if (!slot.firstChild) slot.appendChild(iconFor(step));
     }
   }
 
-  function watch(root: HTMLElement) {
+  function watch() {
     let queued = false;
-    const run = () => { queued = false; decorate(root); };
+    const again = () => { queued = false; decorate(); };
     // Nearly every part of the portal is drawn again after a save, so
-    // the icons are put back whenever the page changes under them.
+    // the icons are put back whenever the page changes under them, and
+    // a tab is looked at again when it is the one showing.
     new MutationObserver(() => {
       if (queued) return;
       queued = true;
-      window.requestAnimationFrame(run);
-    }).observe(root, { childList: true, subtree: true });
-    decorate(root);
+      window.requestAnimationFrame(again);
+    }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
+    decorate();
   }
 
   function unseenHere(): number {

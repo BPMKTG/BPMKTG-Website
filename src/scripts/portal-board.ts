@@ -49,7 +49,7 @@ import {
   type Stage,
   type Voice,
 } from '../data/portal-content';
-import { el, icon } from './portal-dom';
+import { el, icon, tourSlot } from './portal-dom';
 import { createEdgeScroll } from './portal-edge';
 import { slideBadge } from './portal-slides';
 
@@ -231,7 +231,8 @@ export function createBoard(host: BoardHost): Board {
       const b = el('button', 'pt-ccard-act pt-ccard-act-filmed', 'I filmed it');
       b.type = 'button';
       b.addEventListener('click', (ev) => { ev.stopPropagation(); host.setStatus(c, 'Filmed'); });
-      acts.appendChild(b);
+      b.dataset.tour = 'content.card.filmed';
+      acts.append(b, tourSlot('content.card.filmed'));
       card.appendChild(acts);
     }
 

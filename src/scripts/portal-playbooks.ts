@@ -43,7 +43,7 @@ import {
 } from '../data/playbooks';
 import { shortDay, CONTENT_MEDIA } from '../data/portal-content';
 import { isDeliverableFlow, pieceCount, MAX_PIECES, PRIORITIES } from '../data/pieces';
-import { clear, el, icon } from './portal-dom';
+import { clear, el, icon, tourSlot } from './portal-dom';
 import { openSheet, sheetField, sheetSubmit } from './portal-sheet';
 import { openSyncReview, syncBanner } from './portal-playbook-sync';
 import { openPlaybookUpdate } from './portal-playbook-update';
@@ -1208,7 +1208,11 @@ export function createClientPlaybooks(host: ClientPlaybooksHost): { draw: (root:
         li.appendChild(main);
         const tags = el('div', 'pt-pb-tags');
         tags.appendChild(el('span', s.who === 'You' ? 'pt-tag pt-tag-todo' : 'pt-tag pt-tag-ours', s.who));
-        if (s.changed) tags.appendChild(el('span', 'pt-tag pt-pb-st-approved', 'Changed for you'));
+        if (s.changed) {
+          const changed = el('span', 'pt-tag pt-pb-st-approved', 'Changed for you');
+          changed.dataset.tour = 'playbooks.changed';
+          tags.append(changed, tourSlot('playbooks.changed'));
+        }
         li.appendChild(tags);
         if (s.key) {
           const ask = el('button', 'pt-pb-act', 'Request a change');
@@ -1229,7 +1233,9 @@ export function createClientPlaybooks(host: ClientPlaybooksHost): { draw: (root:
     const mine = el('section', 'pt-pb-panel pt-pb-requests');
     mine.dataset.tour = 'playbooks.requests';
     const head = el('div', 'pt-pb-panel-head');
-    head.append(el('h2', undefined, 'Changes you have asked for'),
+    const name = el('h2', undefined, 'Changes you have asked for');
+    name.appendChild(tourSlot('playbooks.requests'));
+    head.append(name,
                 el('span', 'pt-board-count pt-num', String(requests.length)));
     mine.appendChild(head);
     if (!requests.length) {

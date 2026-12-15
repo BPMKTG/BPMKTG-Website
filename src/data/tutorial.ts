@@ -18,9 +18,14 @@
 
    The order of this list is the order the steps are shown in.
 
+   A step with `info` also has an "i" beside it, which is put where
+   the feature calls tourSlot('home.todos'). An `infoOnly` one has
+   nothing else: it is never part of the walkthrough.
+
    `npm run test:tour` holds this list and the attributes together:
-   a step with no attribute, an attribute with no step, and a launch
-   switch turned on over placeholder words all fail it.
+   a step with no attribute, an attribute with no step, an "i" with no
+   place to go, and a launch switch turned on over placeholder words
+   all fail it.
    ────────────────────────────────────────────────────────────── */
 
 import type { ClientTypeId } from './client-types';
@@ -59,13 +64,13 @@ export interface TourStep {
   /** Different words for one client type. Whatever is left out falls
    *  back to the title and body above. */
   byType?: Partial<Record<ClientTypeId, Partial<TourText>>>;
-  /** Not part of the walkthrough: an "i" beside the feature only. */
-  infoOnly?: boolean;
   /** Gets a small "i" beside the feature, which opens this step on
-   *  its own at any time. The icon sits in the feature's own heading
-   *  (the first heading inside the anchor), or in an element marked
-   *  data-tour-info inside it. A feature with neither gets no icon. */
+   *  its own at any time. The "i" goes where the feature says, with
+   *  tourSlot('<id>'): in its heading, or beside the thing itself,
+   *  never inside a link or a button. */
   info?: boolean;
+  /** Not part of the walkthrough: the "i" is the only way to it. */
+  infoOnly?: boolean;
 }
 
 /** What marks words nobody has written yet. */
@@ -103,16 +108,20 @@ export const TOUR_WORDS: Record<TourAudience, {
 const c = (page: string, id: string, title: string, body: string, more: Partial<TourStep> = {}): TourStep =>
   ({ id, audience: 'client', page, title, body, ...more });
 
+/** A feature with an "i" and no step in the walkthrough. */
+const i = (page: string, id: string, title: string, body: string, more: Partial<TourStep> = {}): TourStep =>
+  c(page, id, title, body, { info: true, infoOnly: true, ...more });
+
 export const TOUR_STEPS: TourStep[] = [
   /* ── Home ──────────────────────────────────────────────────── */
   c('home', 'shell.nav', 'Your tabs',
     'These tabs hold everything. They sit down the side on a computer and along the bottom on a phone.'),
   c('home', 'home.term', 'Your term',
-    'Where you are in your term with Blueprint: the month you are in, the dates, and how far through you are.'),
+    'Where you are in your term with Blueprint: the month you are in, the dates, and how far through you are.', { info: true }),
   c('home', 'home.goals', 'Your 90-day goals',
     'What you are working toward this term and how close you are to each goal, with the days left.', { info: true }),
   c('home', 'home.kpis', 'Your numbers',
-    'Headline numbers from your latest report, with the change since the one before. Open any card for the detail in Reports.'),
+    'Headline numbers from your latest report, with the change since the one before. Open any card for the detail in Reports.', { info: true }),
   c('home', 'home.todos', 'Your to-dos',
     'Everything that is on you in the next two weeks. Tick one off when it is done, or open it for the details.', { info: true }),
   c('home', 'home.todos.add', 'Add your own to-do',
@@ -142,7 +151,7 @@ export const TOUR_STEPS: TourStep[] = [
   c('content', 'content.review', 'Needs your review',
     'Cuts that are waiting on you. Watch each one, then Approve it or Request changes with a note on what to fix.', { info: true }),
   c('content', 'content.counter', 'This month\'s pieces',
-    'How many pieces Blueprint is making for you this month and how many are live. Open it to see each one.', { types: ['artist'] }),
+    'How many pieces Blueprint is making for you this month and how many are live. Open it to see each one.', { types: ['artist'], info: true }),
   c('content', 'content.deliveries', 'What we are finishing',
     'Every delivery for each competition and how far along it is, from To shoot through to Delivered.', { types: ['cheer-gym'], info: true }),
   c('content', 'content.sides', 'Two sides of Content',
@@ -160,7 +169,7 @@ export const TOUR_STEPS: TourStep[] = [
 
   /* ── Vault ─────────────────────────────────────────────────── */
   c('vault', 'vault.head', 'Your Content Vault',
-    'Every photo and clip you own, in one place. It stays in step with your Drive folder.', { info: true }),
+    'Every photo and clip you own, in one place. It stays in step with your Drive folder.'),
   c('vault', 'vault.views', 'Ways to browse',
     'Shortcuts into your files, like Keepers, Never posted and Vertical video. By moment groups files by the moment they came from.'),
   c('vault', 'vault.search', 'Search',
@@ -192,13 +201,13 @@ export const TOUR_STEPS: TourStep[] = [
   c('reports', 'reports.documents', 'Yours to keep',
     'Your reports and growth audits as PDFs you can open and keep.', { info: true }),
   c('reports', 'reports.fromMason', 'From Mason',
-    'A written note on the month in plain words: what went well and what to watch.', { info: true }),
+    'A written note on the month in plain words: what went well and what to watch.'),
   c('reports', 'reports.headline', 'The headline',
-    'The numbers that matter most, each with the change since the report you are comparing to.'),
+    'The numbers that matter most, each with the change since the report you are comparing to.', { info: true }),
   c('reports', 'reports.growthScore', 'Growth score',
-    'One score out of 40 that sums up where your growth stands.'),
+    'One score out of 40 that sums up where your growth stands.', { info: true }),
   c('reports', 'reports.platforms', 'Platform by platform',
-    'Every number tracked for each platform. A pill shows the change. Baseline means it is your starting point.'),
+    'Every number tracked for each platform. A pill shows the change. Baseline means it is your starting point.', { info: true }),
   c('reports', 'reports.detailLink', 'Go deeper',
     'Open Detail for a platform\'s own page, with a chart over time and every metric. Replay the tutorial there to be walked through it.'),
   c('reports', 'reports.back', 'Back to all reports',
@@ -219,6 +228,77 @@ export const TOUR_STEPS: TourStep[] = [
     'A shortcut to your Vault, where every photo and clip is sorted and searchable.'),
   c('files', 'files.roadmap', 'Your roadmap',
     'The plan for your term with Blueprint and where it is heading.'),
+  /* ── info icons only: not steps of the walkthrough ─────────── */
+  i('home', 'home.todos.tally', 'This week\'s tally',
+    'How many of this week\'s to-dos you have ticked off.'),
+  i('home', 'home.todos.markPosted', 'Mark as posted',
+    'Posted this one yourself? Mark it here and add the link if you have it.'),
+  i('home', 'home.announcement', 'A note from Blueprint',
+    'News or a heads-up from Blueprint. Close it once you have read it.'),
+  i('home', 'shell.install', 'Add to your home screen',
+    'Puts Blueprint on your phone like an app, so it opens in one tap and can send you notifications.'),
+  i('home', 'shell.tier', 'Your plan',
+    'The Blueprint plan you are on.'),
+  i('home', 'notify.kinds', 'What you hear about',
+    'Choose what Blueprint tells you about: content to review, progress on your content, your monthly report, and new photos or video.'),
+  i('calendar', 'calendar.filters', 'Filters',
+    'Narrow the calendar to certain buckets, one campaign, or a status like Planned or Posted.'),
+  i('calendar', 'calendar.more', 'More on this day',
+    'This day has more than fits. Open it to see everything, grouped by kind.'),
+  i('calendar', 'drawer.ours', 'This one is Blueprint\'s',
+    'Blueprint handles this item, so you cannot move it or tick it off. It is here so you can see what is coming.'),
+  i('calendar', 'drawer.move', 'Move it',
+    'Pick a new date. If this is a moment, its steps move with it, and you confirm before anything changes.'),
+  i('calendar', 'drawer.notes', 'Your notes',
+    'Blueprint needs your input on this step. Type it here and it saves as you go.'),
+  i('calendar', 'drawer.plan', 'Plan it with a playbook',
+    'Pick a playbook and its steps are laid out on your calendar. You see every step before anything is created.'),
+  i('content', 'card.status', 'Status',
+    'Where this piece is right now. You can move your own pieces. Blueprint moves the rest.'),
+  i('content', 'card.caption', 'Caption and on-screen text',
+    'The words that go with the post and on the video. Your edits save when you leave the box.'),
+  i('content', 'card.links', 'Footage and post links',
+    'Footage link is where the raw files are. Post link is the live post once it is up.'),
+  i('content', 'card.feedback', 'Notes',
+    'The back-and-forth on this piece between you and Blueprint. Add a note any time.'),
+  i('content', 'card.more', 'More about this piece',
+    'The details: dates, campaign, bucket, platforms, format and shoot code.'),
+  i('content', 'card.addFootage', 'Add footage',
+    'Filmed it? Paste the link to your footage here so Blueprint can start the edit.'),
+  i('content', 'card.markPosted', 'Mark as posted',
+    'Once you have posted it, mark it here and add the link if you have one.'),
+  i('content', 'content.card.filmed', 'I filmed it',
+    'Use this once you have filmed, so Blueprint knows the footage is on its way.'),
+  i('content', 'card.slides', 'Slides',
+    'Move through each slide of the post with the arrows or a swipe. Tap a video to play it.'),
+  i('content', 'content.own.search', 'Search',
+    'Find a piece by its title or shoot code.'),
+  i('content', 'content.own.bucket', 'Buckets',
+    'Buckets are your content categories. Pick one to see only that kind.'),
+  i('vault', 'vault.viewer.actions', 'Star, use or open',
+    'Star a file you love, turn it into a post idea, or open the original file.'),
+  i('vault', 'vault.use', 'Use in a post',
+    'Creates a new idea in Content with the files you picked as its slides, in the order you picked them.'),
+  i('vault', 'vault.viewer.tags', 'Tags',
+    'Add your own tags so files are easy to find later. Type one and press Enter.'),
+  i('vault', 'vault.viewer.notes', 'Notes',
+    'Anything worth remembering about this file. It saves when you leave the box.'),
+  i('vault', 'vault.byMoment', 'From this moment',
+    'How many photos, vertical videos and horizontal videos you have from this moment.'),
+  i('playbooks', 'playbooks.changed', 'Changed for you',
+    'This step is different from the standard playbook because it was adjusted for you.'),
+  i('playbooks', 'apply.moment', 'Which moment',
+    'Pick the moment you are planning, or create a new one.'),
+  i('playbooks', 'apply.books', 'Choose playbooks',
+    'The usual playbooks for this kind of moment are already ticked. Add or remove any.'),
+  i('playbooks', 'apply.preview', 'Preview',
+    'Every step that will be created, with its date and whether it is yours or Blueprint\'s. Nothing is created until you confirm.'),
+  i('reports', 'reports.shows', 'Your shows',
+    'Tickets sold at each show, with your average and your best night.'),
+  i('reports', 'reports.showsDetail', 'Every show',
+    'Ticket sales for every show, and how they have moved over time.'),
+  i('reports', 'reports.baselineNote', 'Your baseline',
+    'Your first report is the starting point. Changes show from your second report on.'),
 ];
 
 /* ── reading the list ─────────────────────────────────────────── */
@@ -349,9 +429,12 @@ export function tourSummary(state: TourState, audience: TourAudience = 'client')
 
 /* ── the check ────────────────────────────────────────────────── */
 
-/** Everything wrong between the list and the attributes found in the
- *  source. An empty answer is a pass. */
-export function tourProblems(anchors: string[], launched = TOUR_LAUNCHED, steps = TOUR_STEPS): string[] {
+/** Everything wrong between the list and what is in the source: the
+ *  attributes, and the places for an "i" when those are given. An
+ *  empty answer is a pass. */
+export function tourProblems(
+  anchors: string[], launched = TOUR_LAUNCHED, steps = TOUR_STEPS, slots?: string[],
+): string[] {
   const out: string[] = [];
   const ids = new Set<string>();
   for (const s of steps) {
@@ -366,6 +449,15 @@ export function tourProblems(anchors: string[], launched = TOUR_LAUNCHED, steps 
   }
   for (const a of have) {
     if (!named.has(a)) out.push(`data-tour="${a}" has no step in the registry.`);
+  }
+  if (slots) {
+    const places = new Set(slots);
+    for (const s of steps) {
+      if (s.info && !places.has(s.id)) out.push(`Step ${s.id} (${s.page}) has an "i" but no tourSlot('${s.id}') anywhere to put it.`);
+    }
+    for (const at of places) {
+      if (!steps.some((s) => s.id === at && s.info)) out.push(`tourSlot('${at}') has no step in the registry that carries an "i".`);
+    }
   }
   for (const audience of ['client', 'hq'] as const) {
     if (!launched[audience]) continue;

@@ -41,7 +41,7 @@ import {
   type ReviewAction,
 } from '../data/portal-content';
 import { isPhone, MEDIA_ICON } from './portal-board';
-import { el, fmtDateShort, icon, isNarrow, qq } from './portal-dom';
+import { el, fmtDateShort, icon, isNarrow, qq, tourSlot } from './portal-dom';
 import { createEdgeScroll } from './portal-edge';
 import { createHScroll } from './portal-hscroll';
 import { slideBadge } from './portal-slides';
@@ -210,7 +210,10 @@ export function createOwnContent(host: OwnContentHost): OwnContent {
       const again = qq<HTMLInputElement>('.pt-own-bar .pt-input-search')[0];
       if (again) { again.focus(); again.setSelectionRange(again.value.length, again.value.length); }
     });
-    bar.appendChild(search);
+    search.dataset.tour = 'content.own.search';
+    const find = el('div', 'pt-tour-beside pt-own-find');
+    find.append(search, tourSlot('content.own.search'));
+    bar.appendChild(find);
 
     const pick = (label: string, value: string, opts: Array<[string, string]>, set: (v: string) => void) => {
       const sel = el('select', 'pt-select') as HTMLSelectElement;
@@ -225,9 +228,13 @@ export function createOwnContent(host: OwnContentHost): OwnContent {
       return sel;
     };
 
-    bar.appendChild(pick('Filter by bucket', OWN.bucket,
+    const bucket = pick('Filter by bucket', OWN.bucket,
       [['', 'Every bucket'], ...host.schema().bucket.map((o) => [o.name, o.name] as [string, string])],
-      (v) => { OWN.bucket = v; }));
+      (v) => { OWN.bucket = v; });
+    bucket.dataset.tour = 'content.own.bucket';
+    const which = el('div', 'pt-tour-beside');
+    which.append(bucket, tourSlot('content.own.bucket'));
+    bar.appendChild(which);
 
     const sources = Array.from(new Set(host.items().map((c) => c.source).filter(Boolean) as string[]));
     if (sources.length > 1) {

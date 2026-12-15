@@ -4755,10 +4755,54 @@ div.pt-pb-step-editing { border: 1px solid var(--pt-line); border-radius: var(--
   border: 0; border-radius: 50%; background: transparent; color: var(--pt-muted);
   opacity: .75; cursor: pointer; transition: opacity var(--pt-t), background var(--pt-t), color var(--pt-t);
 }
-.pt-tour-i::after { content: ''; position: absolute; inset: -12px; }
+/* The tap area: 44 tall, and to the left only as far as the thing it
+   sits beside, whose own edge stays its own. */
+.pt-tour-i::after { content: ''; position: absolute; inset: -12px -12px -12px -6px; }
 .pt-tour-i svg { width: 15px; height: 15px; }
 .pt-tour-i:hover, .pt-tour-i:focus-visible { opacity: 1; color: var(--pt-navy); background: var(--pt-tint-navy); }
 @media print { .pt-tour-i { display: none !important; } }
+/* Where an "i" goes. Takes no room while it is empty, which it is in
+   HQ and for anyone without the tutorial. */
+.pt-tour-slot { display: inline-flex; align-items: center; flex: none; vertical-align: middle; margin-top: -2px; margin-bottom: -2px; }
+.pt-tour-slot:empty { display: none; }
+/* Beside a button or a box. */
+.pt-tour-beside { display: inline-flex; align-items: center; max-width: 100%; }
+.pt-tour-beside-btn { margin-top: var(--pt-4); margin-right: var(--pt-2); }
+/* Two places the usual gap does not fit. */
+.pt-announce > .pt-tour-slot { margin: 2px 0 0; }
+.vt-acts > .pt-tour-slot > .pt-tour-i { margin-left: 0; }
+/* Right above a box: no further down than the box's edge. */
+:is(.pt-tour-line, .pt-field-head) > .pt-tour-slot > .pt-tour-i::after { inset: -14px -12px -2px -6px; }
+/* Between two things that can be tapped, one above and one below. */
+:is(legend, .pt-ccard-acts, .vt-acts, .pt-row-wrap > .pt-tour-beside) > .pt-tour-slot > .pt-tour-i::after { inset: -4px -12px -8px -6px; }
+.pt-count-head:has(> .pt-tour-slot:not(:empty)):not(:has(> .pt-count-note)) { flex-wrap: nowrap; justify-content: flex-start; gap: 0; }
+/* In a day of the month grid, which only a mouse sees. */
+.pt-chip-more + .pt-tour-slot > .pt-tour-i { width: 18px; height: 18px; margin-left: 2px; }
+.pt-chip-more + .pt-tour-slot > .pt-tour-i::after { inset: -1px -6px -1px -2px; }
+/* Beside a field's label. */
+.pt-tour-line { display: flex; align-items: center; }
+.pt-tour-line > .pt-field-label, .pt-field-head > .pt-field-label:has(+ .pt-tour-slot:not(:empty)) { flex: 0 1 auto; }
+.pt-field-head > .pt-tour-slot { margin: 0 auto 0 calc(var(--pt-2) * -1); }
+/* Laid over a corner, where the whole of the thing can be tapped. */
+.pt-tour-over { position: relative; }
+.pt-tour-over > .pt-tour-slot { position: absolute; top: 12px; right: 12px; }
+.pt-tour-over > .pt-app-kinds:has(+ .pt-tour-slot:not(:empty)) { padding-right: 40px; }
+.pt-tour-over-more > .pt-tour-slot { right: 0; }
+.pt-tour-over-kpi { min-width: 0; }
+.pt-tour-over-kpi > .pt-kpi { height: 100%; }
+.pt-tour-over-kpi:has(> .pt-tour-slot:not(:empty)) .pt-kpi-label { padding-right: 24px; }
+.pt-slides { position: relative; }
+.pt-slides > .pt-tour-slot { position: absolute; right: 12px; bottom: 12px; }
+.pt-cal-filters { display: flex; align-items: center; gap: var(--pt-3); flex-wrap: wrap; }
+.pt-row-wrap > .pt-tour-beside { align-items: stretch; }
+.pt-row-wrap > .pt-tour-beside > .pt-tour-slot { align-self: center; }
+@media (max-width: 900px) {
+  .pt-cal-filters { flex: 1 1 100%; }
+  .pt-cal-filters > .pt-select, .pt-cal-filters > .pt-multi { flex: 1 1 136px; min-width: 0; }
+  .pt-row-wrap > .pt-tour-beside > .pt-row-act { flex: 1; }
+  .pt-own-find { display: flex; width: 100%; order: 10; }
+  .pt-own-find > .pt-input-search { flex: 1; min-width: 0; order: 0; }
+}
 /* The "New" dot on the menu item: a step here they have never seen. */
 .pt-menu-dot { width: 8px; height: 8px; margin-left: auto; flex: none; border-radius: 50%; background: var(--pt-orange); }
 
