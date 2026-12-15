@@ -229,12 +229,8 @@ export const TOUR_STEPS: TourStep[] = [
   c('files', 'files.roadmap', 'Your roadmap',
     'The plan for your term with Blueprint and where it is heading.'),
   /* ── info icons only: not steps of the walkthrough ─────────── */
-  i('home', 'home.todos.tally', 'This week\'s tally',
-    'How many of this week\'s to-dos you have ticked off.'),
   i('home', 'home.todos.markPosted', 'Mark as posted',
     'Posted this one yourself? Mark it here and add the link if you have it.'),
-  i('home', 'home.announcement', 'A note from Blueprint',
-    'News or a heads-up from Blueprint. Close it once you have read it.'),
   i('home', 'shell.install', 'Add to your home screen',
     'Puts Blueprint on your phone like an app, so it opens in one tap and can send you notifications.'),
   i('home', 'shell.tier', 'Your plan',

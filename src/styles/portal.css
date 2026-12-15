@@ -2136,6 +2136,12 @@ button.pt-row:active, a.pt-row:active { background: var(--pt-tint); }
 .pt-row-wrap-check { align-items: center; gap: var(--pt-3); padding-left: var(--pt-4); }
 .pt-check-gap { width: 19px; flex: none; }
 .pt-row-wrap-check > .pt-row { padding-left: 0; }
+/* With a button of its own: under the row, rather than squeezing the
+   title beside it. */
+.pt-row-wrap-post { flex-wrap: wrap; row-gap: var(--pt-2); }
+.pt-row-wrap-post > .pt-row { flex: 1 1 calc(100% - 19px - var(--pt-3)); }
+.pt-row-wrap-post > .pt-tour-beside { padding: 0 0 var(--pt-2) calc(19px + var(--pt-3)); }
+.pt-row-wrap-post .pt-row-act { padding: 9px var(--pt-3); }
 .pt-row-wrap-done > .pt-row .pt-row-title > span:first-child {
   text-decoration: line-through;
   text-decoration-color: var(--pt-dim);
@@ -2184,6 +2190,8 @@ button.pt-row:active, a.pt-row:active { background: var(--pt-tint); }
   /* The box is the action, and the whole row still opens the card, so
      a chevron here costs 26px of title and says nothing. */
   .pt-row-wrap-check > .pt-row .pt-row-chev { display: none; }
+  .pt-row-wrap-post > .pt-row { flex-basis: calc(100% - 19px - var(--pt-2)); }
+  .pt-row-wrap-post > .pt-tour-beside { flex: 1 1 100%; padding-left: calc(19px + var(--pt-2)); }
   /* Every row in the list, not only the ones with a box: two widths
      of date chip in one list is a column that does not line up. */
   .pt-datechip { width: 38px; }
@@ -4768,8 +4776,7 @@ div.pt-pb-step-editing { border: 1px solid var(--pt-line); border-radius: var(--
 /* Beside a button or a box. */
 .pt-tour-beside { display: inline-flex; align-items: center; max-width: 100%; }
 .pt-tour-beside-btn { margin-top: var(--pt-4); margin-right: var(--pt-2); }
-/* Two places the usual gap does not fit. */
-.pt-announce > .pt-tour-slot { margin: 2px 0 0; }
+/* Where the usual gap does not fit. */
 .vt-acts > .pt-tour-slot > .pt-tour-i { margin-left: 0; }
 /* Right above a box: no further down than the box's edge. */
 :is(.pt-tour-line, .pt-field-head) > .pt-tour-slot > .pt-tour-i::after { inset: -14px -12px -2px -6px; }

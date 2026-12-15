@@ -249,12 +249,14 @@ would switch to each view to show them, then put you back, as it does on Content
 | Reports | 6 | | 4 |
 | **All** | **51** | **14** | **47** |
 
-## To decide
+## Decided by Mason, 15 Dec 2026
 
-1. **Detail pages.** This draft gives a client's page and a client's Vault their
-   own short tutorial, started from "Tutorial for this page" while you are on
-   them. The full tutorial covers the eight tabs only (51 steps at most).
-2. **Who it is for.** If HQ will only ever be used by you, the icons may be worth
-   more than the walkthrough. If someone is joining, the walkthrough comes first.
-3. **Icons on the same steps.** The client side also puts an icon on 14
+1. **Detail pages.** A client's page and a client's Vault each get their own
+   short tutorial, started from "Tutorial for this page" while you are on them.
+   The full HQ tutorial covers the eight tabs only.
+2. **No first-time prompt on those two pages.** The "New" dot is enough.
+
+## Still to decide
+
+1. **Icons on walkthrough steps.** The client side also puts an icon on 14
    walkthrough steps. Mark any HQ step that should have one.

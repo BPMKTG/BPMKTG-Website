@@ -911,8 +911,7 @@ const NAV = [
       })();
       if (!dismissed) {
         const band = el('div', 'pt-announce');
-        band.dataset.tour = 'home.announcement';
-        band.append(el('p', undefined, c.announcement), tourSlot('home.announcement'));
+        band.appendChild(el('p', undefined, c.announcement));
         const x = el('button', 'pt-announce-close');
         x.setAttribute('aria-label', 'Dismiss announcement');
         x.appendChild(icon('close'));
@@ -1303,13 +1302,8 @@ const NAV = [
     const card = el('section', 'pt-card');
     const head = el('div', 'pt-card-head');
     head.appendChild(el('h2', undefined, title));
-    if (note) {
-      // Only the to-do card has one: this week's tally.
-      const tally = el('span', 'pt-card-note', note);
-      tally.dataset.tour = 'home.todos.tally';
-      tally.appendChild(tourSlot('home.todos.tally'));
-      head.appendChild(tally);
-    }
+    // Only the to-do card has one: this week's tally.
+    if (note) head.appendChild(el('span', 'pt-card-note', note));
     card.appendChild(head);
     const body = el('div', 'pt-card-body');
     const added = extra?.added ?? [];
@@ -1437,23 +1431,16 @@ const NAV = [
       return li;
     }
 
-    // Not tickable, but in a list that is. An empty slot the width of
-    // a box, so the column does not wander.
-    if (pad) {
-      const wrap = el('div', 'pt-row-wrap pt-row-wrap-check');
-      wrap.append(el('span', 'pt-check-gap'), btn);
-      li.appendChild(wrap);
-      return li;
-    }
-
     // A post the client puts up themselves is one tap from done, and a
     // nested button inside the row would not be a button at all, so the
-    // action sits beside it.
+    // action sits beside it. Whatever else is in the list: a box on
+    // the row above is no reason to lose the button on this one.
     const c = row.content;
     const canPost = !!c && row.contentRole === 'post' && c.postedBy === 'Client'
       && (c.status === 'Approved' || c.status === 'Scheduled');
     if (canPost) {
-      const wrap = el('div', 'pt-row-wrap');
+      const wrap = el('div', `pt-row-wrap${pad ? ' pt-row-wrap-check pt-row-wrap-post' : ''}`);
+      if (pad) wrap.appendChild(el('span', 'pt-check-gap'));
       const act = el('button', 'pt-row-act');
       act.type = 'button';
       act.appendChild(icon('check'));
@@ -1463,6 +1450,15 @@ const NAV = [
       const beside = el('span', 'pt-tour-beside');
       beside.append(act, tourSlot('home.todos.markPosted'));
       wrap.append(btn, beside);
+      li.appendChild(wrap);
+      return li;
+    }
+
+    // Not tickable, but in a list that is. An empty slot the width of
+    // a box, so the column does not wander.
+    if (pad) {
+      const wrap = el('div', 'pt-row-wrap pt-row-wrap-check');
+      wrap.append(el('span', 'pt-check-gap'), btn);
       li.appendChild(wrap);
       return li;
     }
