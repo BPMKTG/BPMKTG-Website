@@ -245,7 +245,7 @@ const NAV = [
     type RowClient, type StripItem, type CardClient, type HealthVerdict,
   } from '../../data/hq';
   import {
-    canSetStepStatus, canSkipStep, skippedWords, cardFilmCovered, cardFilmRow, cardMoment, cardMomentIndex,
+    canSetStepStatus, canSkipStep, skippedWords, readMomentDeleted, cardFilmCovered, cardFilmRow, cardMoment, cardMomentIndex,
     cardOnCalendar, cardRowTitle, filmCover, flowOf,
     cleanItemTitle, isStepDone, itemKind, momentKind,
     termProgress, HQ_LAYERS, KIND_LABEL,
@@ -259,6 +259,7 @@ const NAV = [
   import type { HqCalItem, HqContentItem } from '../../server/hq-data';
   import { createCalendar, type Calendar } from '../../scripts/portal-calendar';
   import { createMover, type Mover } from '../../scripts/portal-move';
+  import { openDeleteMoment } from '../../scripts/portal-moment-delete';
   import { bindSheet, openSheet, sheetField, sheetSubmit } from '../../scripts/portal-sheet';
   import { HQ_STAGES, LEAD_SOURCES } from '../../data/hq';
   // The same pieces the client portal is built from, so there is one
@@ -1260,6 +1261,7 @@ const NAV = [
         moment: m
           ? { id: m.id, title: m.title, momentType: m.type, date: m.date }
           : null,
+        ...(!m && r.kind !== 'Moment' && readMomentDeleted(r.notes) ? { momentGone: readMomentDeleted(r.notes)! } : {}),
         clientSlug: client.slug,
         clientName: client.artist,
       } as PortalCalendarItem & { clientSlug: string; clientName: string });
@@ -1589,6 +1591,7 @@ const NAV = [
     const flow = it.kind === 'Step' ? flowOf(it as any) : null;
     if (flow) bits.push(flow);
     if (it.moment) bits.push(`↳ ${it.moment.title}`);
+    else if (it.momentGone) bits.push(`↳ ${it.momentGone} (moment deleted)`);
     const note = oneLine((it as any).notes);
     if (note) bits.push(note);
     if (bits.length) open.appendChild(el('span', 'hq-calrow-meta', bits.join(NOTE_SEP)));
@@ -1698,6 +1701,8 @@ const NAV = [
       facts.push(['Campaign', it.moment.date
         ? `${it.moment.title} · ${shortDay(it.moment.date)}`
         : it.moment.title]);
+    } else if (it.momentGone) {
+      facts.push(['Campaign', `${it.momentGone} · moment deleted`]);
     }
     if (it.venueCity) facts.push(['Where', it.venueCity]);
 
@@ -1781,6 +1786,11 @@ const NAV = [
         add.append(icon('plus'), el('span', undefined, 'Add step'));
         add.addEventListener('click', () => { closeCalDrawer(); openAddStep({ slug: who.slug, momentId: it.id, date: it.date ?? undefined }); });
         links.prepend(add);
+        const gone = el('button', 'pt-btn hq-btn-del', 'Delete moment') as HTMLButtonElement;
+        gone.type = 'button';
+        gone.dataset.deleteMoment = '1';
+        gone.addEventListener('click', () => { closeCalDrawer(); deleteMoment(it, who.slug); });
+        links.append(gone);
       }
       if (row.handAdded && it.kind === 'Step') {
         const del = el('button', 'pt-btn hq-btn-del', 'Delete step') as HTMLButtonElement;
@@ -2083,6 +2093,35 @@ const NAV = [
     });
   }
 
+  /** A moment that is not happening. The sheet asks the server what
+   *  goes and what stays before anything is removed. */
+  function deleteMoment(it: PortalCalendarItem, slug: string): void {
+    openDeleteMoment({
+      slug, id: it.id, title: it.title, role: 'admin', toast,
+      done: () => {
+        if (HQ) {
+          const worked = (c: HqContentItem) => !['Idea', 'Planned', 'Skipped'].includes(c.status ?? 'Planned');
+          const content = (HQ.content ?? []) as HqContentItem[];
+          const going = new Set<string>([it.id]);
+          for (const r of (HQ.calendar ?? []) as HqCalItem[]) {
+            if (!sameNotionId(r.momentId, it.id) || r.kind === 'Moment') continue;
+            if (['Done', 'Skipped', 'Moved'].includes(r.status ?? '')) continue;
+            if (content.some((c) => worked(c) && sameNotionId(c.campaignId, r.id))) continue;
+            going.add(r.id);
+          }
+          // A refresh straight after may still list them: Notion
+          // answers a write before a query shows it.
+          for (const id of going) CAL_GONE.set(id, Date.now());
+          HQ.calendar = (HQ.calendar as HqCalItem[]).filter((r) => !going.has(r.id)) as any;
+          HQ.content = content.filter((c) => worked(c) || c.status === 'Skipped'
+            || ![...going].some((id) => sameNotionId(c.campaignId, id))) as any;
+        }
+        redrawCal();
+        void refreshCalendar();
+      },
+    });
+  }
+
   /** Take back a step added by hand. A content piece's pipeline row
    *  is only archived when asked, and the question is put first. */
   function deleteHandStep(it: PortalCalendarItem, slug: string): void {
@@ -2356,6 +2395,7 @@ const NAV = [
             id: r.id, title: self?.title ?? r.title, date: r.date, kind: r.kind,
             momentType: r.momentType,
             moment: m ? { id: m.id, title: m.title, date: m.date, momentType: m.type } : null,
+            momentGone: !m && r.kind !== 'Moment' ? readMomentDeleted(r.notes) : null,
           };
         })),
       };

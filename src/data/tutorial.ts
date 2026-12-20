@@ -245,6 +245,8 @@ export const TOUR_STEPS: TourStep[] = [
     'Blueprint handles this item, so you cannot move it or tick it off. It is here so you can see what is coming.'),
   i('calendar', 'drawer.move', 'Move it',
     'Pick a new date. If this is a moment, its steps move with it, and you confirm before anything changes.'),
+  i('calendar', 'drawer.delete', 'Delete this moment',
+    'For a moment that is not happening. It removes the moment and every step still open. Finished work stays, marked "Moment deleted".'),
   i('calendar', 'drawer.notes', 'Your notes',
     'Blueprint needs your input on this step. Type it here and it saves as you go.'),
   i('calendar', 'drawer.plan', 'Plan it with a playbook',

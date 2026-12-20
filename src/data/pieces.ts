@@ -660,3 +660,74 @@ export function sessionsNoLongerNeeded(
   }
   return out.sort((a, b) => day(a.date).localeCompare(day(b.date)));
 }
+
+/* ── deleting a moment ────────────────────────────────────────── */
+
+/** A piece nobody has started on: nothing is lost by taking it away. */
+const PIECE_UNTOUCHED: readonly string[] = ['Idea', 'Planned'];
+
+export interface MomentDeletePlan {
+  /** Open steps with nothing made for them. They go. */
+  steps: Array<{ id: string; title: string }>;
+  /** Pieces nobody has started, on steps that are going or still open. */
+  pieces: Array<{ id: string; title: string }>;
+  /** Steps that stay: done, or with a piece somebody has worked on. */
+  kept: Array<{ id: string; title: string; notes: string | null; why: 'done' | 'work' }>;
+  /** Pieces that stay, because work exists or they went out. */
+  keptPieces: Array<{ id: string; title: string; status: string | null }>;
+}
+
+/**
+ * What deleting a moment takes with it, and what it leaves.
+ *
+ * Every open step goes, with the pieces planned for it that nobody
+ * has started. Nothing finished is touched: a step that is Done stays,
+ * and so does a step with a piece that has been filmed, edited,
+ * approved or posted, because deleting the step would cut that piece
+ * loose from what it was for. A step already taken out of the plan
+ * (Skipped, Moved) is left exactly as it is.
+ *
+ * A piece that also hangs off a step of another moment is never taken:
+ * it is not only this moment's.
+ *
+ * Run again after a delete that stopped halfway, it plans only what is
+ * left.
+ */
+export function planMomentDelete(
+  momentId: string,
+  steps: readonly PieceStep[],
+  pieces: readonly ExistingPiece[],
+): MomentDeletePlan {
+  const mine = steps.filter((s) => sameId(s.momentId) === sameId(momentId));
+  const inside = new Set([sameId(momentId), ...mine.map((s) => sameId(s.id))]);
+  const onlyOurs = (p: ExistingPiece) => p.campaign.every((id) => inside.has(sameId(id)));
+  const untouched = (p: ExistingPiece) => PIECE_UNTOUCHED.includes(p.status ?? 'Planned');
+  const worked = (p: ExistingPiece) => !untouched(p) && p.status !== 'Skipped';
+
+  const out: MomentDeletePlan = { steps: [], pieces: [], kept: [], keptPieces: [] };
+  const seen = new Set<string>();
+  const take = (p: ExistingPiece) => {
+    if (seen.has(sameId(p.id))) return;
+    seen.add(sameId(p.id));
+    if (untouched(p) && onlyOurs(p)) out.pieces.push({ id: p.id, title: p.title });
+    else if (worked(p)) out.keptPieces.push({ id: p.id, title: p.title, status: p.status });
+  };
+
+  for (const step of mine) {
+    const linked = pieces.filter((p) => p.campaign.some((id) => sameId(id) === sameId(step.id)));
+    if (STEP_OUT.includes(step.status ?? '')) continue;
+    if (step.status === 'Done') {
+      out.kept.push({ id: step.id, title: step.title, notes: step.notes ?? null, why: 'done' });
+      for (const p of linked) if (worked(p)) take(p);
+      continue;
+    }
+    if (linked.some(worked)) out.kept.push({ id: step.id, title: step.title, notes: step.notes ?? null, why: 'work' });
+    else out.steps.push({ id: step.id, title: step.title });
+    for (const p of linked) take(p);
+  }
+  // A piece linked straight to the moment rather than to a step.
+  for (const p of pieces) {
+    if (p.campaign.some((id) => sameId(id) === sameId(momentId))) take(p);
+  }
+  return out;
+}

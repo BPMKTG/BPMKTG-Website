@@ -7163,10 +7163,10 @@ section('Pictures · shown whole or not at all');
      T.tourInfoSteps('client', 'artist').filter((s) => !s.infoOnly).map((s) => s.id),
      ['home.term', 'home.goals', 'home.kpis', 'home.todos', 'home.comingUp', 'content.review', 'content.counter',
       'playbooks.audit', 'playbooks.requests', 'reports.documents', 'reports.headline', 'reports.growthScore', 'reports.platforms']);
-  is('tutorial: 33 features have an "i" and no step, and none of them is in a walkthrough',
+  is('tutorial: 34 features have an "i" and no step, and none of them is in a walkthrough',
      [T.TOUR_STEPS.filter((s) => s.infoOnly).length, T.TOUR_STEPS.filter((s) => s.infoOnly && !s.info).length,
       ['home', 'calendar', 'content', 'vault', 'playbooks', 'reports', 'files']
-        .some((p) => T.tourSteps('client', p, 'artist').some((s) => s.infoOnly))], [33, 0, false]);
+        .some((p) => T.tourSteps('client', p, 'artist').some((s) => s.infoOnly))], [34, 0, false]);
   const icons = T.TOUR_STEPS.filter((s) => s.info).map((s) => s.id);
   is('tutorial check: an icon entry is held to its anchor like a step',
      T.tourProblems(ids.filter((i) => i !== 'card.status')).length, 1);
@@ -7241,6 +7241,46 @@ section('Pictures · shown whole or not at all');
   is('tutorial: HQ names each person by their Portal Emails address, and says when one has left the list',
      people.map((p) => [p.email, !!p.state.prompted]), [['a@x.com', true], ['b@x.com', false], [null, true]]);
   is('tutorial: one client’s records never show under another', (await T.listTours({ PORTAL_KV: kv }, 'other', [])).length, 1);
+}
+
+/* ── deleting a moment ────────────────────────────────────────── */
+{
+  const T = await import('../.tmp-portal-lib.mjs');
+  const steps = [
+    pstep('open', 'Open, nothing made', '2027-01-05'),
+    pstep('openp', 'Open, a planned post', '2027-01-06'),
+    pstep('done', 'Done', '2026-12-20', { status: 'Done', notes: 'was here' }),
+    pstep('work', 'Open, post being edited', '2027-01-07'),
+    pstep('skip', 'Skipped already', '2027-01-08', { status: 'Skipped' }),
+    pstep('hid', 'Open and hidden from the client', '2027-01-09', { hidden: true }),
+    pstep('other', 'Another moment', '2027-01-05', { momentId: 'mo-remix' }),
+  ];
+  const pc = (id, status, campaign) => ({ id, title: id, status, postDate: null, campaign });
+  const pieces = [
+    pc('p-plan', 'Planned', ['openp']), pc('p-posted', 'Posted', ['done']), pc('p-doneplan', 'Planned', ['done']),
+    pc('p-edit', 'Editing', ['work']), pc('p-workplan', 'Planned', ['work']), pc('p-skipped', 'Skipped', ['open']),
+    pc('p-shared', 'Planned', ['openp', 'other']), pc('p-direct', 'Planned', ['mo-show']), pc('p-else', 'Planned', ['other']),
+  ];
+  const plan = T.planMomentDelete('mo-show', steps, pieces);
+  is('delete moment: every open step goes, hidden ones included; done, skipped and worked-on steps do not',
+     plan.steps.map((s) => s.id), ['open', 'openp', 'hid']);
+  is('delete moment: planned posts go, also one linked straight to the moment',
+     plan.pieces.map((p) => p.id), ['p-plan', 'p-workplan', 'p-direct']);
+  is('delete moment: a finished step stays, and so does one with a post in the making',
+     plan.kept.map((k) => [k.id, k.why]), [['done', 'done'], ['work', 'work']]);
+  is('delete moment: posts made or posted stay', plan.keptPieces.map((p) => p.id), ['p-posted', 'p-edit']);
+  is('delete moment: a post shared with another moment, and another moment itself, are never touched',
+     [...plan.steps, ...plan.pieces, ...plan.kept].some((r) => ['other', 'p-shared', 'p-else', 'p-doneplan'].includes(r.id)), false);
+  const after = T.planMomentDelete('mo-show', steps.filter((s) => !['open', 'openp', 'hid'].includes(s.id)),
+    pieces.filter((p) => !['p-plan', 'p-workplan', 'p-direct'].includes(p.id)));
+  is('delete moment: asked again after it ran, nothing more goes', [after.steps.length, after.pieces.length], [0, 0]);
+
+  const line = T.momentDeletedNote('2026-12-20', 'Faith Rave (Jan)');
+  is('delete moment: the note a row that stays is given', line, 'Moment deleted 2026-12-20: Faith Rave (Jan)');
+  is('delete moment: read back out of longer notes', T.readMomentDeleted(appendNote('Shot at the venue', line)), 'Faith Rave (Jan)');
+  is('delete moment: ordinary notes say nothing', [T.readMomentDeleted('Moment moved'), T.readMomentDeleted(null)], [null, null]);
+  const idx = T.cardMomentIndex([{ id: 'done', title: 'Done', date: null, kind: 'Step', moment: null, momentGone: 'Faith Rave (Jan)' }]);
+  is('delete moment: a post that stays is still grouped under the name', T.cardMoment({ campaign: ['done'] }, idx)?.title, 'Faith Rave (Jan) (moment deleted)');
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

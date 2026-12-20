@@ -33,6 +33,7 @@ import {
   isMetricProp,
   isVisibleToClient,
   cleanItemTitle,
+  readMomentDeleted,
   cleanText,
   type PortalClient,
   type PortalCalendarItem,
@@ -354,7 +355,7 @@ export async function fetchCalendar(
   /* Pass one: shape every visible row, remembering which moment each
      step points at. The moment itself is resolved afterwards, because
      a step can reference a moment that is not in this result set. */
-  type Raw = { item: PortalCalendarItem; momentId: string | null };
+  type Raw = { item: PortalCalendarItem; momentId: string | null; gone: string | null };
   const raws: Raw[] = [];
   const byId = new Map<string, any>();
 
@@ -375,6 +376,9 @@ export async function fetchCalendar(
 
     raws.push({
       momentId: readRelation(p[CALENDAR_FIELDS[13]])[0] ?? null,
+      // Read here and never sent: only the deleted moment's name goes
+      // on, and only on a row that has no live moment.
+      gone: readMomentDeleted(readText(p['Notes'])),
       item: {
         id: String(page.id),
         title,
@@ -420,7 +424,8 @@ export async function fetchCalendar(
   if (missing.length) {
     const fetched = await Promise.all(missing.map((id) => fetchPage(token, id)));
     for (const page of fetched) {
-      if (!page) continue;
+      // A moment in the trash is a deleted moment, not a campaign.
+      if (!page || page.archived || page.in_trash) continue;
       const rel = readRelation((page.properties ?? {})['Client']);
       if (!rel.includes(clientPageId)) {
         console.error('portal: moment relation points outside this client', String(page.id));
@@ -446,11 +451,12 @@ export async function fetchCalendar(
     });
   }
 
-  const items: PortalCalendarItem[] = raws.map(({ item, momentId }) => {
+  const items: PortalCalendarItem[] = raws.map(({ item, momentId, gone }) => {
     // A moment does not belong to itself.
     if (momentId && item.kind !== 'Moment') {
       item.moment = moments.get(momentId) ?? null;
     }
+    if (gone && !item.moment && item.kind !== 'Moment') item.momentGone = gone;
     return item;
   });
 

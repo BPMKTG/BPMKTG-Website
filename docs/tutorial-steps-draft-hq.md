@@ -111,6 +111,7 @@ Where a feature only exists for artists or gyms, it is marked.
 | `hq.drawer.skip` | Mark as skipped | Takes the step off the plan, with any pieces still Planned for it. Undo lasts a few seconds. |
 | `hq.drawer.vault` | In the Vault | The files linked to this moment, and what is missing. (Data) |
 | `hq.drawer.delete` | Delete step | Only for steps added by hand. Asks first. (Data) |
+| `hq.drawer.deleteMoment` | Delete moment | Added 20 Dec 2026, not yet worded by Mason. On a moment's drawer. Removes the moment, its open steps and their planned posts; finished work stays, marked "Moment deleted". Asks first. (Data) |
 | `hq.addStep.kind` | What kind, and who does it | Sets whose list the step lands on, and whether it makes a post. |
 
 Moving a moment moves its whole campaign and asks first. That is worth a line in

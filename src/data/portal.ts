@@ -879,9 +879,21 @@ export function cardMomentIndex(items: readonly {
   id?: string | null; title: string | null; date: string | null;
   kind?: string | null; momentType?: string | null;
   moment: { id: string; title: string; date: string | null; momentType?: string | null } | null;
+  momentGone?: string | null;
 }[]): Map<string, MomentRef> {
   const out = new Map<string, MomentRef>();
   for (const it of items) {
+    if (!it.moment && it.id && it.momentGone) {
+      // What is left of a deleted moment is still one campaign: the
+      // pieces that went out for it sit together, under its name.
+      const key = `gone:${it.momentGone.toLowerCase()}`;
+      const m = out.get(key) ?? {
+        id: key, title: `${it.momentGone} (moment deleted)`, date: null, momentType: null,
+      };
+      out.set(key, m);
+      out.set(sameId(it.id), m);
+      continue;
+    }
     if (it.moment?.id) {
       const m: MomentRef = {
         id: it.moment.id, title: it.moment.title,
@@ -1168,6 +1180,33 @@ export interface PortalClient {
  *  A relation could carry the whole related page. It carries these
  *  four and nothing else, so a moment's Notes or Offset cannot ride
  *  into the browser on the back of a step. */
+/* ── a moment that was deleted ────────────────────────────────────
+   Deleting a moment takes its open steps with it. What was already
+   done stays where it was, and so that it can still say what it was
+   for, each row that stays gets one line in its Notes. Notes are ours
+   and never sent to a client; the server reads the line and sends on
+   only the moment's name, which the client could already see. */
+
+const MOMENT_DELETED_LINE = /^Moment deleted (\d{4}-\d{2}-\d{2}): (.+)$/;
+
+/** The line a row that outlives its moment is given. */
+export function momentDeletedNote(today: string, title: string): string {
+  return `Moment deleted ${today}: ${title.replace(/\s+/g, ' ').trim().slice(0, 120) || 'Untitled moment'}`;
+}
+
+/** The name of the deleted moment a row was part of, or null. */
+export function readMomentDeleted(notes: string | null | undefined): string | null {
+  let found: string | null = null;
+  for (const line of String(notes ?? '').split('\n')) {
+    const m = MOMENT_DELETED_LINE.exec(line.trim());
+    if (m) found = m[2].trim();
+  }
+  return found;
+}
+
+/** What a row says about it. */
+export const MOMENT_DELETED_WORDS = 'Moment deleted';
+
 export interface PortalMoment {
   id: string;
   title: string;
@@ -1209,6 +1248,9 @@ export interface PortalCalendarItem {
   id: string;
   /** For a step: the moment it promotes. Null for a moment itself. */
   moment: PortalMoment | null;
+  /** The name of the moment this was part of, when that moment has
+   *  been deleted and this row was finished enough to stay. */
+  momentGone?: string;
   /** Release moments only. */
   streamsToDate: number | null;
   /** Show moments only. */

@@ -1233,6 +1233,7 @@ export function createCalendar(H: CalendarHost) {
       const text = struck ? finishedText(b, it) : b;
       text.appendChild(el('span', 'pt-chip-title', it.title));
       if (row.moment) text.appendChild(el('span', 'pt-chip-moment', row.moment.title));
+      else if (row.momentGone) text.appendChild(el('span', 'pt-chip-moment pt-chip-gone', `${row.momentGone} \u00b7 moment deleted`));
       b.title = row.contentRole === 'film'
         ? `Film by: ${c.title}`
         : `Posts: ${c.title}${c.bucket ? ` · ${c.bucket}` : ''}`;

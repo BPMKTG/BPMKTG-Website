@@ -4674,6 +4674,14 @@ div.pt-pb-step-editing { border: 1px solid var(--pt-line); border-radius: var(--
 .hq-addstep-for { margin: 0 0 var(--pt-3); font-size: .9rem; font-weight: 700; color: var(--pt-ink); }
 .hq-addstep-warn { color: var(--pt-orange-ink); font-weight: 600; }
 .hq-sheet-choices { display: flex; flex-wrap: wrap; gap: var(--pt-2); }
+/* Deleting a moment: what it takes and what stays, then the answer. */
+.pt-moment-del > .pt-sheet-note { font-size: .86rem; color: var(--pt-ink-2); }
+.pt-moment-del > .pt-sheet-bad { color: var(--pt-red-ink, #a12b2b); font-weight: 600; }
+.pt-sheet-body[data-moment-delete] > .pt-sheet-note:first-child { margin-top: 0; font-size: .95rem; color: var(--pt-ink); }
+/* A row that outlived its moment. */
+.pt-row-gone { font-style: italic; color: var(--pt-muted); }
+.pt-chip-gone { font-style: italic; }
+.pt-partof-gone { border-left-color: var(--pt-line-strong); background: var(--pt-tint-soft); }
 .hq-addstep-group { display: contents; }
 
 /* Playbook sync: the banner on the Playbooks tab and its Review. */

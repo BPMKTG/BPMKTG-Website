@@ -316,7 +316,8 @@ const NAV = [
     type PortalAdmin,
     type PortalAdminAudit,
     type PortalAdminSnapshot,
-  } from '../../data/portal';
+    MOMENT_DELETED_WORDS,
+} from '../../data/portal';
   import { createBoard, isPhone, type Board } from '../../scripts/portal-board';
   import { createContentView, type ContentView } from '../../scripts/portal-content-view';
   import { createCounter } from '../../scripts/portal-content-counter';
@@ -333,6 +334,7 @@ const NAV = [
   import { fillContentDrawer as fillSharedDrawer } from '../../scripts/portal-content-drawer';
   import { createCalendar, type CalRow } from '../../scripts/portal-calendar';
   import { createMover } from '../../scripts/portal-move';
+  import { openDeleteMoment } from '../../scripts/portal-moment-delete';
   import {
     bindSheet, closeSheet, openSheet, sheetField, sheetSubmit,
   } from '../../scripts/portal-sheet';
@@ -1394,6 +1396,11 @@ const NAV = [
     const meta = el('span', 'pt-row-meta');
     if (it.moment) {
       meta.appendChild(el('span', `pt-row-moment pt-mk-${momentKind(it.moment)}`, it.moment.title));
+    } else if (it.momentGone) {
+      // What it was for, and that it is no longer happening.
+      const gone = el('span', 'pt-row-gone', `${it.momentGone} \u00b7 ${MOMENT_DELETED_WORDS.toLowerCase()}`);
+      gone.dataset.momentGone = '1';
+      meta.appendChild(gone);
     }
     // The title already carries a "To-do" tag, so repeating "Your
     // to-do" in the meta line costs a wrapped line on a phone and
@@ -1630,6 +1637,15 @@ const NAV = [
       body.appendChild(all);
     }
 
+    if (!it.moment && it.momentGone) {
+      const box = el('div', 'pt-partof pt-partof-gone');
+      box.dataset.momentGone = '1';
+      box.appendChild(el('div', 'pt-partof-label', 'Was part of'));
+      box.appendChild(el('div', 'pt-partof-name', it.momentGone));
+      box.appendChild(el('div', 'pt-partof-meta', `${MOMENT_DELETED_WORDS}. This one was already done, so it stays here.`));
+      body.appendChild(box);
+    }
+
     const dl = el('dl', 'pt-deflist');
     const add = (label: string, value: string | null) => {
       if (!value) return;
@@ -1720,6 +1736,21 @@ const NAV = [
       body.appendChild(beside);
     }
 
+    // A moment that is not happening. Asked about before anything
+    // goes: the sheet says what it takes with it and what stays.
+    if (isMomentRow(it) && it.kind === 'Moment') {
+      const del = el('button', 'pt-btn hq-btn-del');
+      del.type = 'button';
+      del.dataset.deleteMoment = '1';
+      del.dataset.tour = 'drawer.delete';
+      del.appendChild(icon('close'));
+      del.appendChild(el('span', undefined, 'Delete this moment'));
+      del.addEventListener('click', () => { closeDrawer(); deleteMoment(it); });
+      const beside = el('span', 'pt-tour-beside pt-tour-beside-btn');
+      beside.append(del, tourSlot('drawer.delete'));
+      body.appendChild(beside);
+    }
+
     if (it.brief) {
       const brief = el('div', 'pt-brief');
       brief.dataset.brief = '1';
@@ -1763,6 +1794,35 @@ const NAV = [
     });
     q<HTMLButtonElement>('[data-drawer-close]')?.focus();
     document.addEventListener('keydown', onDrawerKey);
+  }
+
+  /** The moment is gone: take it and its open steps off the screen
+   *  now, then ask the server what the calendar really holds. */
+  function deleteMoment(it: PortalCalendarItem) {
+    openDeleteMoment({
+      slug: SLUG, id: it.id, title: it.title, role: VIEWER.role, toast,
+      done: () => {
+        const same = (a: string, b: string) => normaliseId(a) === normaliseId(b);
+        const worked = (c: PortalContentItem) => !['Idea', 'Planned', 'Skipped'].includes(c.status ?? 'Planned');
+        const cal0 = DATA?.calendar ?? [];
+        const under = cal0.filter((r) => r.moment && same(r.moment.id, it.id));
+        const stays = (r: PortalCalendarItem) => ['Done', 'Skipped', 'Moved'].includes(r.status ?? '')
+          || CON.items.some((c) => worked(c) && c.campaign.some((id) => same(id, r.id)));
+        const going = new Set(under.filter((r) => !stays(r)).map((r) => normaliseId(r.id)));
+        going.add(normaliseId(it.id));
+        const left = cal0
+          .filter((r) => !going.has(normaliseId(r.id)))
+          .map((r) => (r.moment && same(r.moment.id, it.id) ? { ...r, moment: null, momentGone: it.title } : r));
+        CON.items = CON.items.filter((c) => worked(c) || c.status === 'Skipped'
+          || !c.campaign.length || !c.campaign.every((id) => going.has(normaliseId(id))));
+        if (DATA) DATA.calendar = left;
+        cal.setRows(left);
+        syncCalendarContent();
+        redrawSteps();
+        drawContent();
+        void reloadCalendar();
+      },
+    });
   }
 
   function closeDrawer() {
