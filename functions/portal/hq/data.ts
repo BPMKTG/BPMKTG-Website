@@ -12,6 +12,7 @@
 
 import { beginHq, hqJson, type HqEnv } from '../../../src/server/hq-auth';
 import { hqBuild, type HqDataEnv } from '../../../src/server/hq-data';
+import { listNotices, type NoticeEnv } from '../../../src/server/hq-notices';
 import { REVIEW_STATUS } from '../../../src/data/push';
 import { portalNotFound } from '../../../src/server/portal-auth';
 import { CONTENT_DB, queryAll, readRelation, readSelect, readText } from '../../../src/server/portal-notion';
@@ -24,7 +25,8 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env, waitUntil
   if (!gate.ok) return gate.response;
 
   try {
-    const { payload, timing } = await hqBuild(env);
+    // Read beside the payload, never from its cache: a notice is news.
+    const [{ payload, timing }, notices] = await Promise.all([hqBuild(env), listNotices(env as NoticeEnv)]);
     // The timing goes back with the data rather than only into a log:
     // the one person who can see this page is the one person who
     // needs to know when it is getting slow.
@@ -33,7 +35,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env, waitUntil
     // our save, so it is looked for here, on fresh data only, after
     // the answer has gone. See sweepAllReview.
     if (!timing.cached && pushConfig(env as PushEnv)) waitUntil(reviewSweep(env as PushEnv & { NOTION_TOKEN: string }, payload.clients));
-    return hqJson({ ok: true, viewer: gate.viewer, ...payload, timing });
+    return hqJson({ ok: true, viewer: gate.viewer, ...payload, ...(notices.length ? { notices } : {}), timing });
   } catch (err) {
     console.error('hq: building the payload threw', err);
     // Not a 404: the caller is a verified admin, so they get to know

@@ -99,3 +99,4 @@ export { buildJob, runJob, undoJob, isJobId } from '../src/server/playbook-sync'
 // the check that holds the registry and the anchors together.
 export * from '../src/data/tutorial';
 export { tourKey, tourOn, listTours, recordTour, readTour } from '../src/server/tour';
+export { noteMomentDeleted, listNotices, dismissNotice } from '../src/server/hq-notices';

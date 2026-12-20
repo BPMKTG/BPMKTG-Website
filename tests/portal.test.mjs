@@ -7283,5 +7283,27 @@ section('Pictures · shown whole or not at all');
   is('delete moment: a post that stays is still grouped under the name', T.cardMoment({ campaign: ['done'] }, idx)?.title, 'Faith Rave (Jan) (moment deleted)');
 }
 
+/* ── HQ is told when a client deletes a moment ────────────────── */
+{
+  const T = await import('../.tmp-portal-lib.mjs');
+  const store = new Map();
+  const kv = {
+    get: async (k) => store.get(k) ?? null, put: async (k, v) => { store.set(k, v); }, delete: async (k) => { store.delete(k); },
+    list: async ({ prefix }) => ({ keys: [...store.keys()].filter((k) => k.startsWith(prefix)).map((name) => ({ name })), list_complete: true }),
+  };
+  const env = { PORTAL_KV: kv };
+  const mid = '406c8be8-be72-81f7-9786-d4eec27a505e';
+  const base = { id: mid, slug: 'sean-comma', client: 'Sean Comma', title: 'Faith Rave (Jan)', date: '2027-01-10', kept: 2 };
+  await T.noteMomentDeleted(env, { ...base, steps: 0, pieces: 15 });
+  await T.noteMomentDeleted(env, { ...base, steps: 30, pieces: 0 });
+  store.set('hq:tour:x', '{"kind":"moment-deleted"}'); store.set('hq:note:bad', 'not json');
+  const got = await T.listNotices(env);
+  is('notice: a delete in two turns is one notice with both turns counted',
+     got.map((n) => [n.id, n.client, n.title, n.date, n.steps, n.pieces, n.kept]),
+     [['406c8be8be7281f79786d4eec27a505e', 'Sean Comma', 'Faith Rave (Jan)', '2027-01-10', 30, 15, 2]]);
+  is('notice: only a real id clears one', [await T.dismissNotice(env, 'hq:tour:x'), await T.dismissNotice(env, mid), (await T.listNotices(env)).length], [false, true, 0]);
+  is('notice: with no KV there is nothing, and nothing throws', [await T.listNotices({}), await T.noteMomentDeleted({}, { ...base, steps: 1, pieces: 0 })], [[], undefined]);
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

@@ -22,6 +22,9 @@
    steps counting down to a date that no longer exists. Which rows
    they are is never sent to a client: they get the counts.
 
+   When a client does it, HQ's Today says so until one of us presses
+   "Got it". See hq-notices.
+
    The moment itself is archived last. Until then the request can be
    made again and does only what is left, so one that stops halfway
    is finished by asking again.
@@ -31,6 +34,7 @@ import { cleanItemTitle, momentDeletedNote, readMomentDeleted } from '../../../.
 import { appendNote, planMomentDelete } from '../../../../../src/data/pieces';
 import { portalNotFound } from '../../../../../src/server/portal-auth';
 import { fetchOwnedMoment, whyRefused } from '../../../../../src/server/portal-notion';
+import { noteMomentDeleted, type NoticeEnv } from '../../../../../src/server/hq-notices';
 import { editedBy } from '../../../../../src/server/portal-write';
 import {
   archiveRow, fetchClientCalendar, fetchLinkedPieces, patchRow,
@@ -152,6 +156,15 @@ export const onRequestDelete: PagesFunction<WriteEnv> = async ({ request, env, p
   let done = false;
   if (!failed && !marksLeft && !piecesLeft && !stepsLeft && left > 0) {
     if (await archiveRow(env.NOTION_TOKEN, id, 'a deleted moment')) done = true; else failed++;
+  }
+
+  // A client taking a moment off their own calendar is something we
+  // should hear about. One of us doing it needs no telling.
+  if (role !== 'admin' && (done || steps + pieces > 0)) {
+    await noteMomentDeleted(env as NoticeEnv, {
+      id, slug: ctx.slug, client: artist, title, date: moment.date,
+      steps, pieces, kept: plan.kept.length,
+    });
   }
 
   await bustDataCache(ctx.slug, env);

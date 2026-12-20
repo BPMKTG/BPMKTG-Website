@@ -257,6 +257,7 @@ const NAV = [
   import { HAND_KINDS, HAND_KIND_LABEL, handFlows, type HandKind } from '../../data/hand-step';
   import { isDeliverableFlow, MAX_PIECES, PRIORITIES } from '../../data/pieces';
   import type { HqCalItem, HqContentItem } from '../../server/hq-data';
+  import type { HqNotice } from '../../server/hq-notices';
   import { createCalendar, type Calendar } from '../../scripts/portal-calendar';
   import { createMover, type Mover } from '../../scripts/portal-move';
   import { openDeleteMoment } from '../../scripts/portal-moment-delete';
@@ -3846,6 +3847,8 @@ const NAV = [
     root.appendChild(strip());
     const added = clientAdded();
     if (added) root.appendChild(added);
+    const gone = clientDeleted();
+    if (gone) root.appendChild(gone);
     // Filled when the previews answer comes back, which is after the
     // first draw: making previews must never hold the page up.
     const prev = el('div');
@@ -4096,6 +4099,54 @@ const NAV = [
         );
         li.append(text, acts);
       }
+      list.appendChild(li);
+    }
+    sec.appendChild(list);
+    return sec;
+  }
+
+  /**
+   * Client deleted a moment.
+   *
+   * The moment is in Notion's trash by the time this is read, so the
+   * news comes from a note the delete left behind, not from a row.
+   * "Got it" clears the note; it changes nothing else.
+   */
+  function clientDeleted(): HTMLElement | null {
+    const notes = ((HQ?.notices ?? []) as HqNotice[]).filter((n) => n.kind === 'moment-deleted');
+    if (!notes.length) return null;
+    const sec = el('section', 'hq-sec hq-added');
+    sec.dataset.clientDeleted = '1';
+    const head = el('div', 'hq-sec-head');
+    head.appendChild(el('h2', undefined, 'Client deleted a moment'));
+    head.appendChild(el('span', 'hq-sec-count', String(notes.length)));
+    sec.appendChild(head);
+    sec.appendChild(el('p', 'hq-added-note',
+      'Deleted from a client\u2019s portal. Its open steps and planned posts went with it, and all of it can be restored from the trash in Notion for 30 days.'));
+    const n2 = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+    const list = el('ul', 'hq-added-list');
+    for (const n of notes) {
+      const li = el('li', 'hq-added-row');
+      li.dataset.notice = n.id;
+      const text = el('div', 'hq-added-text');
+      text.appendChild(el('strong', undefined, `${n.client || 'A client'} deleted a moment: ${n.title}`));
+      text.appendChild(el('span', undefined, [
+        n.date ? `Was ${shortDay(n.date)}` : null,
+        `${n2(n.steps, 'open step', 'open steps')} and ${n2(n.pieces, 'planned post', 'planned posts')} removed`,
+        n.kept ? `${n2(n.kept, 'finished step', 'finished steps')} kept` : null,
+        n.at ? `deleted ${shortDay(n.at.slice(0, 10))}` : null,
+      ].filter(Boolean).join(' \u00b7 ')));
+      const ok = el('button', 'pt-btn pt-btn-sm', 'Got it') as HTMLButtonElement;
+      ok.type = 'button';
+      ok.addEventListener('click', async () => {
+        ok.disabled = true;
+        const res = await pbSend('POST', '/portal/hq/notice', { id: n.id });
+        if (!res.ok) { ok.disabled = false; toast('That did not save. Check your connection and try again.', true); return; }
+        if (HQ) HQ.notices = ((HQ.notices ?? []) as HqNotice[]).filter((x) => x.id !== n.id);
+        toast('Noted');
+        draw('today');
+      });
+      li.append(text, ok);
       list.appendChild(li);
     }
     sec.appendChild(list);
