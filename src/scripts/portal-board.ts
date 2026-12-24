@@ -136,6 +136,9 @@ export function createBoard(host: BoardHost): Board {
     opts: { menu?: boolean; drag?: boolean; inCampaign?: boolean } = {},
   ): HTMLElement {
     const card = el('article', 'pt-ccard');
+    // HQ's walkthrough points at a card. Nothing on the client side
+    // answers to this name.
+    card.dataset.tour = 'hq.content.cards';
     const voice = host.voice(c);
     const move = nextMove(c, voice);
     if (move?.waiting) card.dataset.waiting = move.waiting;

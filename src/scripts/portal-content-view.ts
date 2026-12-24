@@ -48,7 +48,7 @@ import {
   type Voice,
 } from '../data/portal-content';
 import { isPhone, type Board } from './portal-board';
-import { clear, el, icon, qq } from './portal-dom';
+import { clear, el, icon, qq, tourSlot } from './portal-dom';
 import type { OwnContent } from './portal-own-content';
 
 export type ContentTab = 'own' | 'campaigns';
@@ -292,7 +292,9 @@ export function createContentView(host: ContentViewHost): ContentView {
       box.dataset.ownToggle = '1';
       box.addEventListener('change', () => { S.withOwn = box.checked; remember(); host.redraw(); });
       lab.append(box, el('span', undefined, host.ownToggle));
-      row.appendChild(lab);
+      lab.dataset.tour = 'hq.content.ownToggle';
+      // Beside the label, not in it: a label passes a tap to its box.
+      row.append(lab, tourSlot('hq.content.ownToggle'));
     }
 
     if (isFiltering(S.f)) {

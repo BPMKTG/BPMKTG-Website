@@ -6,9 +6,11 @@
    of their address's SHA-256. Two people who sign in with the same
    address are one person here.
 
-   It is kept in PORTAL_KV, one small record per person per client:
+   It is kept in PORTAL_KV, one small record per person per client,
+   and one per person for HQ's own tutorial:
 
        tour:client:<slug>:<who>
+       tour:hq:<who>
 
    Nothing about the tutorial is ever written to Notion.
    ────────────────────────────────────────────────────────────── */
@@ -66,6 +68,22 @@ function parse(raw: string | null): TourState {
 export async function readTour(env: TourEnv, slug: string, who: string): Promise<TourState> {
   if (!env.PORTAL_KV || !HANDLE.test(who)) return emptyTour();
   try { return parse(await env.PORTAL_KV.get(tourKey(slug, who))); } catch { return emptyTour(); }
+}
+
+/* HQ's own tutorial: one record for each of us, by the same handle. */
+export const hqTourKey = (who: string): string => `tour:hq:${who}`;
+
+export async function readHqTour(env: TourEnv, who: string): Promise<TourState> {
+  if (!env.PORTAL_KV || !HANDLE.test(who)) return emptyTour();
+  try { return parse(await env.PORTAL_KV.get(hqTourKey(who))); } catch { return emptyTour(); }
+}
+
+/** One event of ours, remembered. False when there is nowhere to keep it. */
+export async function recordHqTour(env: TourEnv, who: string, ev: TourEvent): Promise<boolean> {
+  if (!env.PORTAL_KV || !HANDLE.test(who)) return false;
+  const next = applyTourEvent(await readHqTour(env, who), ev, new Date().toISOString());
+  await env.PORTAL_KV.put(hqTourKey(who), JSON.stringify(next));
+  return true;
 }
 
 /** One event, remembered. False when there is nowhere to keep it. */

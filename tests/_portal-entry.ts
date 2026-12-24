@@ -98,5 +98,5 @@ export { buildJob, runJob, undoJob, isJobId } from '../src/server/playbook-sync'
 // The tutorial: the registry, what is remembered about a person, and
 // the check that holds the registry and the anchors together.
 export * from '../src/data/tutorial';
-export { tourKey, tourOn, listTours, recordTour, readTour } from '../src/server/tour';
+export { tourKey, tourOn, listTours, recordTour, readTour, readHqTour, recordHqTour } from '../src/server/tour';
 export { noteMomentDeleted, listNotices, dismissNotice } from '../src/server/hq-notices';

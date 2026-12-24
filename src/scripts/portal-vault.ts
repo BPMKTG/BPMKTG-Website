@@ -183,6 +183,14 @@ export interface VaultMount {
   /** What follows "vault/" in the address: "", or "moment/<name>". */
   route(detail: string): void;
   destroy(): void;
+  /** For the tutorial, which shows a step in the view it lives in and
+   *  then puts the person back. The view showing, or null while the
+   *  Vault is still loading. */
+  tourView(): string | null;
+  /** Is there such a view for this person, with something in it? */
+  tourHasView(id: string): boolean;
+  /** The same as picking that view. Nothing is saved. */
+  tourSetView(id: string): void;
 }
 
 interface Extra {
@@ -225,6 +233,9 @@ export function mountVault(root: HTMLElement, o: VaultOptions): VaultMount {
   const cells = new Map<string, HTMLElement>();
   let watcher: IntersectionObserver | null = null;
   let closeViewer: (() => void) | null = null;
+  let loaded = false;
+  /** The filters as they were before the tutorial changed the view. */
+  let tourKept: { id: string; extra: Extra; filtersOpen: boolean } | null = null;
 
   clear(root);
   root.classList.add('vt');
@@ -280,6 +291,7 @@ export function mountVault(root: HTMLElement, o: VaultOptions): VaultMount {
     announced = got.json.announced && typeof got.json.announced === 'object' ? got.json.announced : {};
     sync = got.json.sync ?? {};
     take(Array.isArray(got.json.files) ? got.json.files : []);
+    loaded = true;
     if (first && wantShow) { applyShow(wantShow); wantShow = null; }
     draw();
     // One of us opening a Vault that has never been synced, or one
@@ -401,6 +413,8 @@ export function mountVault(root: HTMLElement, o: VaultOptions): VaultMount {
         a.rel = 'noopener noreferrer';
         p.appendChild(a);
       }
+      p.dataset.tour = 'hq.vault.notices';
+      p.appendChild(tourSlot('hq.vault.notices'));
       notices.appendChild(p);
     }
   }
@@ -673,6 +687,7 @@ export function mountVault(root: HTMLElement, o: VaultOptions): VaultMount {
       if (at) row.appendChild(el('span', 'vt-announced', `Announced ${ago(at)}`));
       const b = button('pt-btn pt-btn-sm', at ? 'Announce again' : 'Announce delivery', () => confirmAnnounce(name));
       b.dataset.announce = name;
+      b.dataset.tour = 'hq.vault.announce';
       row.appendChild(b);
     }
     box.appendChild(row);
@@ -739,8 +754,10 @@ export function mountVault(root: HTMLElement, o: VaultOptions): VaultMount {
     body.appendChild(known);
     body.appendChild(el('p', 'vt-needs-intro',
       'These files have no moment: their folders do not name one, and no Moment on the calendar is near their date. Where a folder has a name of its own it is offered as a suggestion: confirm it, or type the moment they belong to.'));
+    body.lastElementChild?.appendChild(tourSlot('hq.vault.needs'));
     const wrap = el('div', 'vt-needs');
     wrap.dataset.needs = '1';
+    wrap.dataset.tour = 'hq.vault.needs';
     for (const [, group] of [...groups].sort((a, b) => b[1].length - a[1].length)) {
       const row = el('div', 'vt-need');
       const strip = el('div', 'vt-need-thumbs');
@@ -1355,10 +1372,12 @@ export function mountVault(root: HTMLElement, o: VaultOptions): VaultMount {
     function drawSide(f: VaultFile): void {
       clear(side);
       const facts = el('div', 'vt-facts');
-      const fact = (label: string, value: string | null | undefined): void => {
+      const fact = (label: string, value: string | null | undefined, tour?: (row: HTMLElement, value: HTMLElement) => void): void => {
         if (!value) return;
         const row = el('div', 'vt-fact');
-        row.append(el('span', 'vt-fact-l', label), el('span', 'vt-fact-v', value));
+        const said = el('span', 'vt-fact-v', value);
+        row.append(el('span', 'vt-fact-l', label), said);
+        tour?.(row, said);
         facts.appendChild(row);
       };
       fact('Moment', f.show ? `${f.show}${f.mid ? ' · on the calendar' : ''}` : (f.needsShow && f.guess ? `${f.guess} (a guess)` : null));
@@ -1368,7 +1387,12 @@ export function mountVault(root: HTMLElement, o: VaultOptions): VaultMount {
       fact('Size', [f.w && f.h ? `${f.w} × ${f.h}` : '', sizeLabel(f.size)].filter(Boolean).join(' · '));
       fact('Filed under', f.path);
       if (!admin) { fact('Rating', f.rating); fact('Source', f.source); }
-      if (f.un) fact('Status', 'Unreleased');
+      if (f.un) {
+        fact('Status', 'Unreleased', admin ? (row, said) => {
+          row.dataset.tour = 'hq.vault.unreleased';
+          said.appendChild(tourSlot('hq.vault.unreleased'));
+        } : undefined);
+      }
       if (f.held) fact('Held', admin ? `For ${f.holdFor ?? 'something'}` : 'Put aside for a post that is on its way');
       side.appendChild(facts);
 
@@ -1452,6 +1476,8 @@ export function mountVault(root: HTMLElement, o: VaultOptions): VaultMount {
           seg.appendChild(b);
         }
         rate.appendChild(seg);
+        rate.dataset.tour = 'hq.vault.rating';
+        besideLabel(rate, tourSlot('hq.vault.rating'));
         ours.appendChild(rate);
 
         const pickOne = (label: string, value: string | null, options: readonly string[], none: string, key: 'source' | 'type'): void => {
@@ -1494,6 +1520,8 @@ export function mountVault(root: HTMLElement, o: VaultOptions): VaultMount {
         }));
         if (f.held) hrow.appendChild(button('pt-btn pt-btn-sm', 'Let go', () => { void save([f.id], { hold: null }).then(() => drawSide(byId.get(f.id) ?? f)); }));
         holdBox.appendChild(hrow);
+        holdBox.dataset.tour = 'hq.vault.hold';
+        besideLabel(holdBox, tourSlot('hq.vault.hold'));
         ours.appendChild(holdBox);
         side.appendChild(ours);
       }
@@ -1544,6 +1572,31 @@ export function mountVault(root: HTMLElement, o: VaultOptions): VaultMount {
       try { show = decodeURIComponent(m[1]); } catch { /* as typed */ }
       if (!files.length) { wantShow = show; return; }
       applyShow(show);
+      draw();
+    },
+    tourView: (): string | null => (loaded ? view.id : null),
+    tourHasView(id: string): boolean {
+      const v = VAULT_VIEWS.find((x) => x.id === id);
+      if (!loaded || !v || (v.ours && !admin)) return false;
+      // The same rule the pills go by: the fix-list is only there
+      // when something is in it.
+      if (v.id === 'needs-show') return countFor(v) > 0 || view.id === v.id;
+      return files.length > 0;
+    },
+    tourSetView(id: string): void {
+      const v = VAULT_VIEWS.find((x) => x.id === id);
+      if (!loaded || !v || (v.ours && !admin) || view.id === v.id) return;
+      if (tourKept && tourKept.id === v.id) {
+        // Back where they were, with the filters they had.
+        view = v;
+        extra = { ...tourKept.extra };
+        filtersOpen = tourKept.filtersOpen;
+        tourKept = null;
+      } else {
+        tourKept ??= { id: view.id, extra: { ...extra }, filtersOpen };
+        view = v;
+        if (v.byShow || v.id === 'needs-show') extra = { ...NO_EXTRA };
+      }
       draw();
     },
     destroy(): void {
@@ -1601,6 +1654,7 @@ export function mountVaultOverview(root: HTMLElement, o: { toast: Toast; open: (
   head.appendChild(title);
   const said = el('div', 'vt-notices');
   const body = el('div', 'vt-clients');
+  body.dataset.tour = 'hq.vault.clients';
   root.append(head, said, body);
   body.appendChild(el('p', 'vt-note', 'Reading every Vault…'));
 
@@ -1683,10 +1737,13 @@ export function mountVaultOverview(root: HTMLElement, o: { toast: Toast; open: (
       : c.sync.okAt ? `Synced ${ago(c.sync.okAt)}.` : 'Not synced yet.';
     const p = el('p', `vt-client-line${failed ? ' vt-client-bad' : busy ? ' vt-client-busy' : ''}`, line);
     p.dataset.state = busy ? 'syncing' : failed ? 'failed' : 'idle';
+    p.dataset.tour = 'hq.vault.state';
+    p.appendChild(tourSlot('hq.vault.state'));
     top.appendChild(p);
     if (failed && c.sync.error) top.appendChild(el('p', 'vt-client-why', c.sync.error));
     box.appendChild(top);
     const stats = el('div', 'vt-client-stats');
+    stats.dataset.tour = 'hq.vault.stats';
     const stat = (n: number, label: string, flag = false): void => {
       const s = el('div', `vt-stat${flag && n ? ' vt-stat-flag' : ''}`);
       s.append(el('span', 'vt-stat-n', n.toLocaleString('en-US')), el('span', 'vt-stat-l', label));
@@ -1700,11 +1757,14 @@ export function mountVaultOverview(root: HTMLElement, o: { toast: Toast; open: (
     box.appendChild(stats);
     if (bad) box.appendChild(el('p', 'vt-note vt-note-warn', `${plural(bad, 'folder')} not shared with the Vault yet. Open the Vault for the address to share with.`));
     const acts = el('div', 'vt-client-acts');
-    acts.appendChild(button('pt-btn pt-btn-sm pt-btn-primary', 'Open', () => o.open(c.slug)));
+    const open = button('pt-btn pt-btn-sm pt-btn-primary', 'Open', () => o.open(c.slug));
+    open.dataset.tour = 'hq.vault.open';
+    acts.appendChild(open);
     if (c.hasFolders) {
       const b = button('pt-btn pt-btn-sm', busy ? 'Syncing…' : failed ? 'Retry' : 'Sync now', () => { void run(c); });
       b.disabled = busy;
       b.dataset.syncNow = c.slug;
+      b.dataset.tour = 'hq.vault.sync';
       acts.appendChild(b);
     }
     box.appendChild(acts);
@@ -1761,7 +1821,10 @@ export const syncVaultsOnOpen = driveVaults;
 export function momentVaultBlock(o: { slug: string; momentId: string; title: string; open: () => void }): HTMLElement {
   const box = el('div', 'vt-moment');
   box.dataset.momentVault = o.momentId.replace(/-/g, '').toLowerCase();
-  box.appendChild(el('h3', 'vt-moment-h', 'In the Vault'));
+  const heading = el('h3', 'vt-moment-h', 'In the Vault');
+  heading.appendChild(tourSlot('hq.drawer.vault'));
+  box.dataset.tour = 'hq.drawer.vault';
+  box.appendChild(heading);
   const body = el('div', 'vt-moment-body');
   body.appendChild(el('p', 'vt-moment-note', 'Reading the Vault…'));
   box.appendChild(body);

@@ -13,6 +13,7 @@
 import { beginHq, hqJson, type HqEnv } from '../../../src/server/hq-auth';
 import { hqBuild, type HqDataEnv } from '../../../src/server/hq-data';
 import { listNotices, type NoticeEnv } from '../../../src/server/hq-notices';
+import { readHqTour, tourOn, type TourEnv } from '../../../src/server/tour';
 import { REVIEW_STATUS } from '../../../src/data/push';
 import { portalNotFound } from '../../../src/server/portal-auth';
 import { CONTENT_DB, queryAll, readRelation, readSelect, readText } from '../../../src/server/portal-notion';
@@ -35,7 +36,12 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env, waitUntil
     // our save, so it is looked for here, on fresh data only, after
     // the answer has gone. See sweepAllReview.
     if (!timing.cached && pushConfig(env as PushEnv)) waitUntil(reviewSweep(env as PushEnv & { NOTION_TOKEN: string }, payload.clients));
-    return hqJson({ ok: true, viewer: gate.viewer, ...payload, ...(notices.length ? { notices } : {}), timing });
+    // HQ's own tutorial: only while it is on, and only what this one
+    // of us has seen of it.
+    const tour = tourOn(request, env as TourEnv, 'hq')
+      ? await readHqTour(env as TourEnv, gate.viewer.who).then((s) => ({ prompted: !!s.prompted, seen: s.seen }))
+      : null;
+    return hqJson({ ok: true, viewer: { ...gate.viewer, ...(tour ? { tour } : {}) }, ...payload, ...(notices.length ? { notices } : {}), timing });
   } catch (err) {
     console.error('hq: building the payload threw', err);
     // Not a 404: the caller is a verified admin, so they get to know

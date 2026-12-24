@@ -21,6 +21,14 @@ as well, when it is not a walkthrough step) and calls
 thing, never inside a link or a button. Remove that call with the rest
 when the feature goes.
 
+HQ steps are their own entries (`h()` and `hi()`, ids starting `hq.`).
+Where HQ shows something a client also sees, the HQ entry names the
+attribute already on it with `anchor: '<client id>'` instead of adding
+a second attribute. A client's page and a client's Vault are the pages
+`client` and `vaultClient`; the full HQ tutorial covers the eight tabs.
+While the HQ switch is off, `/portal/hq?tour=preview` shows it to
+whoever is signed in to HQ and records nothing.
+
 All tutorial words live in the registry, never in a component. Words
 not yet written start with `Placeholder`.
 

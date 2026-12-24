@@ -19,7 +19,7 @@
 
 import type { ClientTypeId } from '../data/client-types';
 import {
-  TOUR_WORDS, tourInfoSteps, tourStep, tourSteps, tourText,
+  TOUR_WORDS, tourAnchor, tourInfoSteps, tourStep, tourSteps, tourText,
   type TourAudience, type TourMode, type TourStep,
 } from '../data/tutorial';
 import { el, icon } from './portal-dom';
@@ -111,7 +111,9 @@ export function createTour(host: TourHost): Tour {
     within: Element | null;
   } = null;
 
-  const find = (id: string): HTMLElement | null => findIn(run?.within ?? document, id);
+  /** A step's element. Looked for by its anchor, which is the step's
+   *  own id unless it shares an element with another audience's step. */
+  const find = (s: TourStep): HTMLElement | null => findIn(run?.within ?? document, tourAnchor(s));
 
   let shade: HTMLElement | null = null;
   let ring: HTMLElement | null = null;
@@ -134,7 +136,7 @@ export function createTour(host: TourHost): Tour {
    *  "New" dot goes by. */
   const available = (page: string): TourStep[] =>
     tourSteps(host.audience, page, host.type())
-      .filter((s) => (elsewhere(s) ? host.sides!.has(page, s.side!) : !!find(s.id)));
+      .filter((s) => (elsewhere(s) ? host.sides!.has(page, s.side!) : !!find(s)));
 
   /** The steps a walkthrough of this tab will show, both sides of it.
    *  Each side is looked at once, so the count is right from 1, and
@@ -144,13 +146,13 @@ export function createTour(host: TourHost): Tour {
     const sides = host.sides;
     const start = sides?.current(page) ?? null;
     const names = [...new Set(steps.map((s) => s.side).filter((x): x is string => !!x))];
-    if (!sides || start === null || !names.length) return steps.filter((s) => !!find(s.id));
+    if (!sides || start === null || !names.length) return steps.filter((s) => !!find(s));
     const ok = new Set<string>();
-    for (const s of steps) if (!s.side && find(s.id)) ok.add(s.id);
+    for (const s of steps) if (!s.side && find(s)) ok.add(s.id);
     for (const name of names) {
       if (!sides.has(page, name)) continue;
       if (sides.current(page) !== name) sides.set(page, name);
-      for (const s of steps) if (s.side === name && find(s.id)) ok.add(s.id);
+      for (const s of steps) if (s.side === name && find(s)) ok.add(s.id);
     }
     if (sides.current(page) !== start) sides.set(page, start);
     return steps.filter((s) => ok.has(s.id));
@@ -243,7 +245,7 @@ export function createTour(host: TourHost): Tour {
     // Drop any step whose feature has gone since the count was made.
     // One on the side that is not showing is kept: it was counted
     // when that side was looked at, and is looked for again on arrival.
-    run.list = run.list.filter((s, at) => at < i || elsewhere(s) || !!find(s.id));
+    run.list = run.list.filter((s, at) => at < i || elsewhere(s) || !!find(s));
     if (i >= run.list.length) {
       if (!run.list.length) { end('finish'); return; }
       i = run.list.length - 1;
@@ -293,7 +295,7 @@ export function createTour(host: TourHost): Tour {
       box.appendChild(foot);
     }
 
-    bring(step.id);
+    bring(step);
     place();
     // Focus goes to the box itself so a screen reader says the new
     // title and words, not just "Next, button" again.
@@ -301,8 +303,8 @@ export function createTour(host: TourHost): Tour {
   }
 
   /** Scroll a step's element to where it can be seen beside the box. */
-  function bring(id: string) {
-    const target = find(id);
+  function bring(step: TourStep) {
+    const target = find(step);
     if (!target || !box) return;
     const fixed = isFixed(target);
     if (fixed) return;
@@ -341,7 +343,7 @@ export function createTour(host: TourHost): Tour {
   function place() {
     if (!run || !box || !ring) return;
     const step = run.list[run.i];
-    const target = step ? find(step.id) : null;
+    const target = step ? find(step) : null;
     if (!target) { ring.hidden = true; return; }
     ring.hidden = false;
     const r = target.getBoundingClientRect();
@@ -386,7 +388,7 @@ export function createTour(host: TourHost): Tour {
   function tick() {
     if (!run || waiting) return;
     const step = run.list[run.i];
-    if (step && !find(step.id)) { show(run.i); return; }
+    if (step && !find(step)) { show(run.i); return; }
     place();
   }
 
@@ -535,7 +537,7 @@ export function createTour(host: TourHost): Tour {
 
   function showOne(id: string, from: HTMLElement | null = null) {
     const step = tourStep(host.audience, id);
-    if (!step || !findIn(from ? layerOf(from) : document, id)) return;
+    if (!step || !findIn(from ? layerOf(from) : document, tourAnchor(step))) return;
     begin('one', host.page(), [step], from);
   }
 
@@ -575,7 +577,7 @@ export function createTour(host: TourHost): Tour {
    *  when there are several: once on the page, and once in whatever
    *  is open over it. */
   function decorate() {
-    const steps = new Map(tourInfoSteps(host.audience, host.type()).map((s) => [s.id, s]));
+    const steps = new Map(tourInfoSteps(host.audience, host.type()).map((s) => [tourAnchor(s), s]));
     const done = new Map<Element, Set<string>>();
     for (const anchor of document.querySelectorAll<HTMLElement>('[data-tour]')) {
       const step = steps.get(anchor.dataset.tour ?? '');
@@ -583,7 +585,7 @@ export function createTour(host: TourHost): Tour {
       const layer = layerOf(anchor);
       const had = done.get(layer) ?? new Set<string>();
       if (had.has(step.id) || !showing(anchor)) continue;
-      const slot = slotOf(anchor, step.id, layer);
+      const slot = slotOf(anchor, tourAnchor(step), layer);
       if (!slot) continue;
       had.add(step.id);
       done.set(layer, had);

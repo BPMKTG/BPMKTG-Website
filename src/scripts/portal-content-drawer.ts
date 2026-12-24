@@ -217,8 +217,11 @@ export function fillContentDrawer(host: DrawerHost, c: PortalContentItem, body: 
   if (admin) {
     // A new Drive link has no preview yet. Saying so here is what
     // makes the box ask for one the moment the link is saved.
-    body.appendChild(urlField('Edit link', c.editLink, 'Paste the link to the cut',
-      (v, tick) => save({ editLink: v }, { editLink: v, preview: driveFileId(v) ? { state: 'pending' } : undefined }, tick)));
+    const editLink = urlField('Edit link', c.editLink, 'Paste the link to the cut',
+      (v, tick) => save({ editLink: v }, { editLink: v, preview: driveFileId(v) ? { state: 'pending' } : undefined }, tick));
+    editLink.dataset.tour = 'hq.card.editLink';
+    besideLabel(editLink, tourSlot('hq.card.editLink'));
+    body.appendChild(editLink);
   } else if (c.editLink && !ours && !showsSlides(c)) {
     const a = el('a', 'pt-btn pt-btn-wide') as HTMLAnchorElement;
     a.href = c.editLink;

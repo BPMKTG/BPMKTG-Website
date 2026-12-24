@@ -48,8 +48,14 @@ export const TOUR_LAUNCHED: Record<TourAudience, boolean> = {
 export interface TourText { title: string; body: string }
 
 export interface TourStep {
-  /** Also the anchor: the element carries data-tour="<id>". */
+  /** Also the anchor, unless `anchor` names another: the element
+   *  carries data-tour="<id>". */
   id: string;
+  /** The attribute to look for when it is not the id. HQ shows many
+   *  of the things a client sees (the calendar's views, a card's
+   *  status), and those already carry the client step's name. One
+   *  element, one attribute, a step for each audience. */
+  anchor?: string;
   audience: TourAudience;
   /** The tab it is on, by the tab's own id. */
   page: string;
@@ -73,6 +79,9 @@ export interface TourStep {
   infoOnly?: boolean;
 }
 
+/** The attribute a step is found by. */
+export const tourAnchor = (s: Pick<TourStep, 'id' | 'anchor'>): string => s.anchor ?? s.id;
+
 /** What marks words nobody has written yet. */
 export const PLACEHOLDER = 'Placeholder';
 export const isPlaceholder = (t: TourText): boolean =>
@@ -95,8 +104,8 @@ export const TOUR_WORDS: Record<TourAudience, {
     none: 'There is no tutorial for this page yet.',
   },
   hq: {
-    promptTitle: 'Placeholder: want a quick tour of HQ?',
-    promptBody: ph('One or two lines.'),
+    promptTitle: 'Tour Blueprint HQ',
+    promptBody: 'A walkthrough of each tab and what you can do in it. Leave any time, and replay it for any page whenever you like.',
     start: 'Start',
     later: 'Not now',
     menuPage: 'Tutorial for this page',
@@ -111,6 +120,17 @@ const c = (page: string, id: string, title: string, body: string, more: Partial<
 /** A feature with an "i" and no step in the walkthrough. */
 const i = (page: string, id: string, title: string, body: string, more: Partial<TourStep> = {}): TourStep =>
   c(page, id, title, body, { info: true, infoOnly: true, ...more });
+
+/** An HQ step. Its page is a tab, or one of the two pages a tab
+ *  opens: 'client' (one client) and 'vaultClient' (one client's
+ *  Vault). Each of those has its own short tutorial, and the full
+ *  one covers the eight tabs only. */
+const h = (page: string, id: string, title: string, body: string, more: Partial<TourStep> = {}): TourStep =>
+  ({ id, audience: 'hq', page, title, body, ...more });
+
+/** An HQ feature with an "i" and no step in the walkthrough. */
+const hi = (page: string, id: string, title: string, body: string, more: Partial<TourStep> = {}): TourStep =>
+  h(page, id, title, body, { info: true, infoOnly: true, ...more });
 
 export const TOUR_STEPS: TourStep[] = [
   /* ── Home ──────────────────────────────────────────────────── */
@@ -140,8 +160,8 @@ export const TOUR_STEPS: TourStep[] = [
     'Shortcuts to the views you will use most: Everything, Content only, My week and Campaigns.'),
   c('calendar', 'calendar.layers', 'Show or hide layers',
     'Turn each kind of item on or off: moments, Blueprint\'s posts, your posts, film days, your to-dos and Blueprint\'s work.'),
-  c('calendar', 'calendar.legend', 'What the colours mean',
-    'Open the ? for a key to the colours, the dashed outlines and the other marks on the calendar.'),
+  c('calendar', 'calendar.legend', 'What the colors mean',
+    'Open the ? for a key to the colors, the dashed outlines and the other marks on the calendar.'),
   c('calendar', 'calendar.grid', 'Your days',
     'Open anything to see its details. Tick off your own steps and to-dos, or use the + on a day to add a to-do. On a computer, drag your items to a new day.'),
   c('calendar', 'calendar.trayToggle', 'Unscheduled',
@@ -297,6 +317,274 @@ export const TOUR_STEPS: TourStep[] = [
     'Ticket sales for every show, and how they have moved over time.'),
   i('reports', 'reports.baselineNote', 'Your baseline',
     'Your first report is the starting point. Changes show from your second report on.'),
+
+  /* HQ, Today: the walkthrough */
+  h('today', 'hq.shell.nav', 'Your tabs',
+    'Eight tabs run the agency. They sit down the side on a computer and scroll sideways along the bottom on a phone.'),
+  h('today', 'hq.shell.search', 'Search everything',
+    'Find any client, moment, step or piece of content from any tab. Type two letters or more.'),
+  h('today', 'hq.today.strip', 'The next two weeks',
+    'Every client\'s moments in the next 14 days. Open one to go straight to that client\'s calendar.', { info: true }),
+  h('today', 'hq.today.added', 'Added by a client',
+    'Moments and steps a client added from their portal. Confirm or skip each one before it joins the plan.', { info: true }),
+  h('today', 'hq.today.owed', 'Posts this month',
+    'One chip per client: posted out of planned. Red means the month is under 15 or over 25.', { info: true }),
+  h('today', 'hq.today.filters', 'Whose work',
+    'Show only what is on you, only what is on clients, or everything.'),
+  h('today', 'hq.today.clients', 'One client at a time',
+    'Narrow the list to one client or a few. The number beside each name is how much is due. It goes back to All on a reload.'),
+  h('today', 'hq.today.rows', 'What is due',
+    'Everything overdue, due today and due this week. Tick a row off when it is done, or use the clock to snooze or skip it.'),
+
+  /* HQ, Clients: the walkthrough */
+  h('clients', 'hq.clients.cards', 'One card per client',
+    'Every client who is Onboarding or Active. Open a card for that client\'s page.'),
+  h('clients', 'hq.clients.health', 'Health dot',
+    'Green, amber or red at a glance. When it is not green, the main reason is written on the card.'),
+  h('clients', 'hq.clients.term', 'Term bar',
+    'Which month of their term the client is in and how far through it they are.'),
+  h('clients', 'hq.clients.next', 'Next moment',
+    'Their next moment and how many days away it is. If nothing is booked, it says so.'),
+  h('clients', 'hq.clients.stats', 'The numbers',
+    'Overdue on Blueprint, overdue on them, posts this week, this month\'s total and their last report.'),
+
+  /* HQ, One client: the walkthrough */
+  h('client', 'hq.client.viewAs', 'View as client',
+    'Opens their portal exactly as they see it. Anything you change there is saved as Blueprint\'s.'),
+  h('client', 'hq.client.facts', 'Where they are',
+    'Stage, tier, monthly rate and term, plus what is overdue on each side.', { info: true }),
+  h('client', 'hq.client.links', 'Links',
+    'Their folders, brand kit and socials in one place. This is also where their brand brief is uploaded.'),
+  h('client', 'hq.client.waiting', 'What we are waiting on',
+    'The client\'s open steps, soonest first. Use it when you follow up with them.', { info: true }),
+  h('client', 'hq.client.todos', 'To-dos',
+    'To-dos added by hand, by you or by them. Anything you add here shows on their Home.', { info: true }),
+  h('client', 'hq.client.content', 'Their content',
+    'The content board for this client only, with a switch to the ideas and posts they run themselves.'),
+  h('client', 'hq.client.reports', 'Reports',
+    'Each month\'s report for this client: still a draft, or published with its PDF.'),
+
+  /* HQ, Calendar: the walkthrough */
+  h('calendar', 'hq.calendar.who', 'Which clients',
+    'Show every client or any set of them. Each dot is the color on that client\'s items. Content uses the same choice, and it is remembered.'),
+  h('calendar', 'hq.calendar.views', 'Three ways to look',
+    'Month, Week and Agenda all show the same plan. A phone opens on Agenda.', { anchor: 'calendar.views' }),
+  h('calendar', 'hq.calendar.quickViews', 'Quick views',
+    'Shortcuts to the views you will use most: Everything, Content only, My week and Campaigns.', { anchor: 'calendar.quickViews' }),
+  h('calendar', 'hq.calendar.layers', 'Show or hide layers',
+    'Turn each kind of item on or off. No piece yet shows steps that still need a post made for them.', { anchor: 'calendar.layers' }),
+  h('calendar', 'hq.calendar.grid', 'The days',
+    'Open anything for its details and tick steps off. On a computer, drag an item to a new day. Dragging a moment moves its whole campaign and asks first.', { anchor: 'calendar.grid' }),
+  h('calendar', 'hq.calendar.addStep', 'Add a step',
+    'The + on a day adds a step by hand for any client, on that date.'),
+  h('calendar', 'hq.calendar.tray', 'Unscheduled',
+    'Pieces with no post date yet. Drag one onto a day to schedule it.', { anchor: 'calendar.trayToggle' }),
+  h('calendar', 'hq.calendar.legend', 'What the marks mean',
+    'Open the ? for a key to the colors, the dashed outlines and the arrow.', { anchor: 'calendar.legend' }),
+
+  /* HQ, Content: the walkthrough */
+  h('content', 'hq.content.who', 'Which clients',
+    'The same client filter as Calendar. Change it in either place.'),
+  h('content', 'hq.content.counter', 'The month\'s count',
+    'Each client\'s pieces planned and posted against the 15 to 25 a month. Open the line to see every piece.', { anchor: 'content.counter', info: true }),
+  h('content', 'hq.content.deliveries', 'Deliveries',
+    'Photo sets and footage batches owed, grouped by competition. Add one, move its stage or add its link.', { anchor: 'content.deliveries', info: true }),
+  h('content', 'hq.content.filters', 'Find a piece',
+    'Narrow the board by media, who it is waiting on, who posts it, moment or month. Or search by title.', { anchor: 'content.campaigns.filters' }),
+  h('content', 'hq.content.lanes', 'One lane per moment',
+    'Each moment has its own lane. Its pieces move through five stages: Plan, Make, Review, Ready and Posted.', { anchor: 'content.campaigns.lanes' }),
+  h('content', 'hq.content.cards', 'Cards',
+    'Open a card for everything about that piece. Drag it between stages on a computer, or use Move to on a phone.'),
+
+  /* HQ, Vault: the walkthrough */
+  h('vault', 'hq.vault.clients', 'One card per client',
+    'Every client\'s Vault and how it is doing.'),
+  h('vault', 'hq.vault.state', 'Sync state',
+    'When this Vault last matched the client\'s Drive folder, and whether anything went wrong.', { info: true }),
+  h('vault', 'hq.vault.stats', 'The numbers',
+    'Files, keepers, unsorted, files that need a moment, and files missing from Drive.'),
+  h('vault', 'hq.vault.sync', 'Sync now',
+    'Brings in whatever is new in Drive. Nothing in Drive is ever changed.'),
+  h('vault', 'hq.vault.open', 'Open',
+    'Goes into that client\'s Vault.'),
+
+  /* HQ, One client's Vault: the walkthrough */
+  h('vaultClient', 'hq.vault.views', 'Ways to browse',
+    'Shortcuts into the files, like Keepers, Unsorted, By moment and Needs a moment.', { anchor: 'vault.views' }),
+  h('vaultClient', 'hq.vault.search', 'Search',
+    'Find a file by its name, moment, tag or note.', { anchor: 'vault.search' }),
+  h('vaultClient', 'hq.vault.filters', 'Filters',
+    'Narrow down by kind, orientation, moment, rating, source, tag, and whether a file is used or held.', { anchor: 'vault.filtersToggle' }),
+  h('vaultClient', 'hq.vault.select', 'Select several',
+    'Pick more than one file to star, tag, rate, set a moment, hold, or use in a post.', { anchor: 'vault.select' }),
+  h('vaultClient', 'hq.vault.files', 'The files',
+    'Open any file to see it large and change everything about it.', { anchor: 'vault.body' }),
+  h('vaultClient', 'hq.vault.needs', 'Needs a moment',
+    'Files the sync could not place. Confirm the suggestion, type the right moment, or say there is none.', { side: 'needs-show', info: true }),
+  h('vaultClient', 'hq.vault.announce', 'Announce delivery',
+    'Tells the client their media from this moment is ready. It sends a notification to their phone, so use it once everything is in.', { side: 'shows' }),
+
+  /* HQ, Playbooks: the walkthrough */
+  h('playbooks', 'hq.playbooks.types', 'Client types',
+    'Artists and cheer gyms each have their own set of playbooks. Switch between them here.'),
+  h('playbooks', 'hq.playbooks.showing', 'Whose version',
+    'See the master as it is, or the version one client gets with their changes applied.'),
+  h('playbooks', 'hq.playbooks.pills', 'Pick a playbook',
+    'Choose a playbook to open it. The number is how many steps it has.', { anchor: 'playbooks.pills' }),
+  h('playbooks', 'hq.playbooks.timeline', 'The steps',
+    'Every step in order. Editing one changes it for every client on that playbook, and you confirm before it saves.'),
+  h('playbooks', 'hq.playbooks.apply', 'Apply to a moment',
+    'Lays a playbook\'s steps onto a moment. You see every step and date before anything is created.'),
+  h('playbooks', 'hq.playbooks.review', 'Changes to review',
+    'Master changes that have not reached running campaigns yet. Pick which ones to apply.', { info: true }),
+  h('playbooks', 'hq.playbooks.new', 'New playbook',
+    'Start one with a name, a kind of moment and its first step.'),
+
+  /* HQ, Pipeline: the walkthrough */
+  h('pipeline', 'hq.pipeline.totals', 'The totals',
+    'Monthly revenue from active clients, what is out in proposals, and how many of the three client spots are filled.', { info: true }),
+  h('pipeline', 'hq.pipeline.new', 'New lead',
+    'Add a lead with where they came from and the next action to take.'),
+  h('pipeline', 'hq.pipeline.stages', 'Stages',
+    'Lead through to Active, then Paused and Ended. Each column is sorted by next action date.'),
+  h('pipeline', 'hq.pipeline.card', 'A card',
+    'Rate, tier, source and the next action. The date turns red when it is late.'),
+  h('pipeline', 'hq.pipeline.drag', 'Move a stage',
+    'Drag a card to its new stage. This works on a phone too.'),
+  h('pipeline', 'hq.pipeline.edit', 'Edit',
+    'Change the next action, its date or the stage. A next action that is due shows up on Today.'),
+
+  /* HQ, Reports: the walkthrough */
+  h('reports', 'hq.reports.drafts', 'Drafts',
+    'Months that are not published yet. Each one lists what is still missing.', { info: true }),
+  h('reports', 'hq.reports.preview', 'Preview',
+    'Opens the report exactly as it will print. Check it before you publish.'),
+  h('reports', 'hq.reports.publish', 'Publish',
+    'Puts the month in the client\'s portal, emails them and notifies their phone. The email cannot be taken back.'),
+  h('reports', 'hq.reports.published', 'Published',
+    'The last 24 months that went out, and whether each one\'s email is on record.'),
+  h('reports', 'hq.reports.audits', 'Growth audits',
+    'Audits for clients and prospects. Preview one or generate its PDF.'),
+  h('reports', 'hq.reports.covers', 'Cover photos',
+    'The photo each client\'s report prints with. Red means it would print without one.', { info: true }),
+
+  /* HQ, Today: info icons */
+  hi('today', 'hq.today.groupBy', 'Group by',
+    'Sort by date, or by campaign to read each rollout as one list. Remembered on this browser.'),
+  hi('today', 'hq.today.snooze', 'Snooze or skip',
+    'Push a row to tomorrow, next week or a date you pick. Or mark it as skipped.'),
+  hi('today', 'hq.today.previews', 'Previews to fix',
+    'Drive files the portal could not make a preview of, with the reason. Open the file or try again.'),
+  hi('today', 'hq.shell.notifications', 'Notifications',
+    'Turn notifications on or off for this device and choose which kinds you get.', { anchor: 'notify.kinds' }),
+
+  /* HQ, One client: info icons */
+  hi('client', 'hq.clients.rate', 'Rate step-up',
+    'How many days until this client\'s rate goes up.'),
+  hi('client', 'hq.client.why', 'Why this color',
+    'Every reason behind the health dot, not just the main one.'),
+  hi('client', 'hq.client.brief', 'Brand brief',
+    'Upload or replace the PDF, paste a link instead, or remove it. It shows in the client\'s Files tab.'),
+  hi('client', 'hq.client.comingUp', 'Coming up',
+    'The next 14 items on this client\'s calendar.'),
+  hi('client', 'hq.client.tutorial', 'Tutorial progress',
+    'Who at this client has been offered the tutorial, and where each person stopped.'),
+
+  /* HQ, Calendar: info icons */
+  hi('calendar', 'hq.calendar.filters', 'Filters',
+    'Narrow the calendar by bucket, campaign or status.', { anchor: 'calendar.filters' }),
+  hi('calendar', 'hq.calendar.clash', 'Busy day',
+    'Two clients are both busy on this day. Check before you add more to it.'),
+  hi('calendar', 'hq.calendar.move', 'Moving a moment',
+    'Dragging a moment moves its whole campaign. You see how many steps change and confirm first.'),
+  hi('calendar', 'hq.drawer.title', 'Edit in place',
+    'Select the title, brief or notes to change them. Your edit saves straight to Notion.'),
+  hi('calendar', 'hq.drawer.brief', 'Brief',
+    'What the step is meant to be, in plain words. The client can read this.'),
+  hi('calendar', 'hq.drawer.internal', 'Notes (internal)',
+    'Notes for Blueprint only. The client never sees these.'),
+  hi('calendar', 'hq.drawer.clientNotes', 'Their notes',
+    'What the client wrote on a step that asks for their input.'),
+  hi('calendar', 'hq.drawer.feeds', 'Pieces this feeds',
+    'For a film session: the pieces this footage is for.'),
+  hi('calendar', 'hq.drawer.skip', 'Mark as skipped',
+    'Takes the step off the plan, along with any pieces still Planned for it. You get a few seconds to undo.'),
+  hi('calendar', 'hq.drawer.vault', 'In the Vault',
+    'The files linked to this moment, and which kinds are still missing.'),
+  hi('calendar', 'hq.drawer.delete', 'Delete step',
+    'Only for steps added by hand. It asks before deleting.'),
+  hi('calendar', 'hq.addStep.kind', 'Kind, and who does it',
+    'These two choices decide whose list the step lands on and whether it creates a post.'),
+
+  /* HQ, Content: info icons */
+  hi('content', 'hq.content.missing', 'Create missing pieces',
+    'Creates the pieces that steps still owe, for the months you pick.'),
+  hi('content', 'hq.content.trim', 'Trim or move',
+    'The month is over the cap. This suggests what to cut or move to another date.'),
+  hi('content', 'hq.content.addPiece', 'Add a piece',
+    'The month is short. Add a piece with a title, a type and a post date.'),
+  hi('content', 'hq.content.ownToggle', 'Client\'s own content',
+    'Adds each client\'s own posts to the board as one more lane.'),
+  hi('content', 'hq.card.editLink', 'Edit link',
+    'Paste the link to the cut. A Drive file becomes a preview the client can watch in their portal.'),
+  hi('content', 'hq.card.status', 'Status',
+    'Moves the piece along. Ready for Review puts it in front of the client to approve.', { anchor: 'card.status' }),
+  hi('content', 'hq.card.slides', 'Slides',
+    'Builds a carousel or story sequence. Paste the links, then drag them into order.'),
+  hi('content', 'hq.card.thread', 'Feedback',
+    'The notes between Blueprint and the client on this piece. They can read everything written here.', { anchor: 'card.feedback' }),
+
+  /* HQ, One client's Vault: info icons */
+  hi('vaultClient', 'hq.vault.notices', 'Folder warnings',
+    'A Drive folder is not shared, not found or not set. The sync cannot read it until that is fixed.'),
+  hi('vaultClient', 'hq.vault.rating', 'Rating',
+    'Rate or star a file and it counts as a keeper and leaves Unsorted.'),
+  hi('vaultClient', 'hq.vault.hold', 'Hold for',
+    'Puts a file aside for a post that is coming, so it does not get used twice.'),
+  hi('vaultClient', 'hq.vault.unreleased', 'Unreleased',
+    'Marks a file that has music in it that is not out yet.'),
+  hi('vaultClient', 'hq.vault.use', 'Use in a post',
+    'Creates a new idea in Content with the picked files as its slides, in the order you picked them.', { anchor: 'vault.use' }),
+
+  /* HQ, Playbooks: info icons */
+  hi('playbooks', 'hq.playbooks.audit', 'Playbook Audit',
+    'The general PDF every artist sees, plus custom ones per client. View, download or replace them here.', { anchor: 'playbooks.audit' }),
+  hi('playbooks', 'hq.playbooks.overrides', 'A client\'s overrides',
+    'This client\'s approved changes, drafts and requests. Shows when a client is picked.'),
+  hi('playbooks', 'hq.playbooks.overrideType', 'Kinds of change',
+    'Reword a step, shift its timing, reassign it, add a step or skip one.'),
+  hi('playbooks', 'hq.playbooks.offset', 'Offset',
+    'How many days before or after the moment this step happens.'),
+  hi('playbooks', 'hq.playbooks.flow', 'Flow',
+    'Who makes it and who posts it. This decides whose list the step lands on.'),
+  hi('playbooks', 'hq.playbooks.asksNotes', 'Ask for notes',
+    'Gives the client a notes box on this step, for when you need their input.'),
+  hi('playbooks', 'hq.playbooks.retired', 'Retired steps',
+    'Steps taken out of a playbook. Restore one at any time.'),
+  hi('playbooks', 'hq.sync.future', 'Future campaigns only',
+    'Keeps the change for new campaigns and leaves running ones as they are.'),
+  hi('playbooks', 'hq.sync.undo', 'Undo last sync',
+    'Puts back every row the last sync changed.'),
+
+  /* HQ, Pipeline: info icons */
+  hi('pipeline', 'hq.pipeline.ended', 'Ended',
+    'Closed by default. Open it to see past clients.'),
+
+  /* HQ, Reports: info icons */
+  hi('reports', 'hq.reports.gaps', 'Not written yet',
+    'Parts of the report that are still empty. Red ones block publishing. The rest only leave a gap.'),
+  hi('reports', 'hq.reports.regenerate', 'Regenerate PDF',
+    'Makes the PDF again after a change. It does not email anyone.'),
+  hi('reports', 'hq.reports.numbers', 'Publish numbers',
+    'For clients with no PDF report: puts the month\'s numbers in their portal.'),
+  hi('reports', 'hq.reports.share', 'Share link',
+    'A link to an audit for a prospect. It lasts 30 days and can be revoked.'),
+
+  /* HQ, added after the words were written on 15 Dec 2026. */
+  hi('calendar', 'hq.drawer.deleteMoment', 'Placeholder: Delete moment',
+    ph('What deleting a moment removes and what it keeps.')),
+  hi('today', 'hq.today.clientDeleted', 'Placeholder: Client deleted a moment',
+    ph('What this notice means and what Got it does.')),
 ];
 
 /* ── reading the list ─────────────────────────────────────────── */
@@ -440,10 +728,19 @@ export function tourProblems(
     if (ids.has(key)) out.push(`Two steps share the id ${s.id}.`);
     ids.add(key);
   }
-  const have = new Set(anchors);
-  const named = new Set(steps.map((s) => s.id));
+  // One attribute, one step for each audience: two of ours on one
+  // element would leave the second with no "i" and no box.
+  const taken = new Set<string>();
   for (const s of steps) {
-    if (!have.has(s.id)) out.push(`Step ${s.id} (${s.page}) has no data-tour="${s.id}" anywhere: its feature was moved or removed.`);
+    const key = `${s.audience}:${tourAnchor(s)}`;
+    if (taken.has(key)) out.push(`Two ${s.audience} steps point at data-tour="${tourAnchor(s)}".`);
+    taken.add(key);
+  }
+  const have = new Set(anchors);
+  const named = new Set(steps.map(tourAnchor));
+  for (const s of steps) {
+    const at = tourAnchor(s);
+    if (!have.has(at)) out.push(`Step ${s.id} (${s.page}) has no data-tour="${at}" anywhere: its feature was moved or removed.`);
   }
   for (const a of have) {
     if (!named.has(a)) out.push(`data-tour="${a}" has no step in the registry.`);
@@ -451,10 +748,11 @@ export function tourProblems(
   if (slots) {
     const places = new Set(slots);
     for (const s of steps) {
-      if (s.info && !places.has(s.id)) out.push(`Step ${s.id} (${s.page}) has an "i" but no tourSlot('${s.id}') anywhere to put it.`);
+      const at = tourAnchor(s);
+      if (s.info && !places.has(at)) out.push(`Step ${s.id} (${s.page}) has an "i" but no tourSlot('${at}') anywhere to put it.`);
     }
     for (const at of places) {
-      if (!steps.some((s) => s.id === at && s.info)) out.push(`tourSlot('${at}') has no step in the registry that carries an "i".`);
+      if (!steps.some((s) => tourAnchor(s) === at && s.info)) out.push(`tourSlot('${at}') has no step in the registry that carries an "i".`);
     }
   }
   for (const audience of ['client', 'hq'] as const) {

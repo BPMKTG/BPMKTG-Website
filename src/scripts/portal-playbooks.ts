@@ -43,7 +43,7 @@ import {
 } from '../data/playbooks';
 import { shortDay, CONTENT_MEDIA } from '../data/portal-content';
 import { isDeliverableFlow, pieceCount, MAX_PIECES, PRIORITIES } from '../data/pieces';
-import { clear, el, icon, tourSlot } from './portal-dom';
+import { besideLabel, clear, el, icon, tourSlot } from './portal-dom';
 import { openSheet, sheetField, sheetSubmit } from './portal-sheet';
 import { openSyncReview, syncBanner } from './portal-playbook-sync';
 import { openPlaybookUpdate } from './portal-playbook-update';
@@ -195,6 +195,7 @@ export function createHqPlaybooks(host: HqPlaybooksHost): { draw: (root: HTMLEle
     const tabs = el('div', 'pt-tabs');
     tabs.setAttribute('role', 'tablist');
     tabs.setAttribute('aria-label', 'Client type');
+    tabs.dataset.tour = 'hq.playbooks.types';
     for (const t of CLIENT_TYPES) {
       const b = el('button', 'pt-tab-btn', `${t.notion} playbooks`);
       b.type = 'button';
@@ -212,6 +213,7 @@ export function createHqPlaybooks(host: HqPlaybooksHost): { draw: (root: HTMLEle
     const add = el('button', 'pt-btn');
     add.type = 'button';
     add.dataset.newPlaybook = '1';
+    add.dataset.tour = 'hq.playbooks.new';
     add.append(icon('plus'), el('span', undefined, 'New playbook'));
     add.addEventListener('click', newPlaybookSheet);
     // The way in to applying. It used to be reachable only from a
@@ -220,6 +222,7 @@ export function createHqPlaybooks(host: HqPlaybooksHost): { draw: (root: HTMLEle
     const apply = el('button', 'pt-btn pt-btn-primary');
     apply.type = 'button';
     apply.dataset.applyOpen = '1';
+    apply.dataset.tour = 'hq.playbooks.apply';
     apply.append(el('span', undefined, 'Apply a playbook to a moment'));
     apply.addEventListener('click', () => applyFlow(clientId ? { clientKey: clientId } : {}));
     const acts = el('div', 'pt-pb-kind-acts');
@@ -325,6 +328,8 @@ export function createHqPlaybooks(host: HqPlaybooksHost): { draw: (root: HTMLEle
     offset.required = true;
     offset.value = step?.offset === null || step?.offset === undefined ? '' : String(step.offset);
     const offWrap = sheetField('Offset in days', offset);
+    offWrap.dataset.tour = 'hq.playbooks.offset';
+    besideLabel(offWrap, tourSlot('hq.playbooks.offset'));
     const said = el('span', 'pt-pb-said');
     const say = () => { said.textContent = offset.value === '' ? 'negative is before the moment' : offsetLabel(Number(offset.value)); };
     offset.addEventListener('input', say);
@@ -336,6 +341,8 @@ export function createHqPlaybooks(host: HqPlaybooksHost): { draw: (root: HTMLEle
     const flows = kindOf().flows;
     optionsInto(flow, flows.map((f) => [f, f] as [string, string]), step?.flow ?? flows[0]);
     const flowWrap = sheetField('Flow', flow);
+    flowWrap.dataset.tour = 'hq.playbooks.flow';
+    besideLabel(flowWrap, tourSlot('hq.playbooks.flow'));
     const owner = el('span', 'pt-pb-said');
     const sayOwner = () => { owner.textContent = `Owner: ${stepWho({ flow: flow.value, owner: null }) === 'You' ? 'Client' : 'Blueprint'}`; };
     flow.addEventListener('change', sayOwner);
@@ -408,7 +415,12 @@ export function createHqPlaybooks(host: HqPlaybooksHost): { draw: (root: HTMLEle
     asks.checked = !!step?.asksNotes;
     asksWrap.append(asks, el('span', undefined,
       'Ask the client for notes on this step. Their card gets a box to write in before they tick it.'));
-    form.appendChild(asksWrap);
+    // The "i" sits beside the label, not in it: a label passes a tap
+    // on to its box.
+    const asksLine = el('div', 'pt-tour-line');
+    asksLine.dataset.tour = 'hq.playbooks.asksNotes';
+    asksLine.append(asksWrap, tourSlot('hq.playbooks.asksNotes'));
+    form.appendChild(asksLine);
 
     const notes = el('textarea', 'pt-input pt-textarea') as HTMLTextAreaElement;
     notes.rows = 2;
@@ -536,7 +548,10 @@ export function createHqPlaybooks(host: HqPlaybooksHost): { draw: (root: HTMLEle
       const type = el('select', 'pt-select pt-select-wide') as HTMLSelectElement;
       optionsInto(type, [['', 'Pick the kind of change'], ...CHANGE_TYPES.map((t) => [t, t] as [string, string])],
         base.changeType ?? '');
-      form.appendChild(sheetField('Change', type));
+      const typeWrap = sheetField('Change', type);
+      typeWrap.dataset.tour = 'hq.playbooks.overrideType';
+      besideLabel(typeWrap, tourSlot('hq.playbooks.overrideType'));
+      form.appendChild(typeWrap);
 
       const step = el('select', 'pt-select pt-select-wide') as HTMLSelectElement;
       optionsInto(step, [['', 'Pick the step'],
@@ -788,8 +803,11 @@ export function createHqPlaybooks(host: HqPlaybooksHost): { draw: (root: HTMLEle
   function overridesPanel(): HTMLElement {
     const all = clientOverrides();
     const panel = el('section', 'pt-pb-panel');
+    panel.dataset.tour = 'hq.playbooks.overrides';
     const head = el('div', 'pt-pb-panel-head');
-    head.appendChild(el('h2', undefined, `${clientName()}'s overrides`));
+    const name = el('h2', undefined, `${clientName()}'s overrides`);
+    name.appendChild(tourSlot('hq.playbooks.overrides'));
+    head.appendChild(name);
     head.appendChild(el('span', 'pt-toolbar-spacer'));
     const apply = el('button', 'pt-btn', `Apply ${playbook} to a moment`);
     apply.type = 'button';
@@ -907,6 +925,7 @@ export function createHqPlaybooks(host: HqPlaybooksHost): { draw: (root: HTMLEle
   function timeline(): HTMLElement {
     const steps = effectivePlaybook(masters ?? [], overrides, playbook, clientId || null);
     const wrap = el('div', 'pt-pb-timeline');
+    wrap.dataset.tour = 'hq.playbooks.timeline';
     for (const g of byPhase(steps)) {
       const sec = el('section', 'pt-pb-phase');
       const h = el('div', 'pt-pb-phase-head');
@@ -982,6 +1001,7 @@ export function createHqPlaybooks(host: HqPlaybooksHost): { draw: (root: HTMLEle
     }
 
     const pickRow = el('div', 'pt-pb-who');
+    pickRow.dataset.tour = 'hq.playbooks.showing';
     const sel = el('select', 'pt-select') as HTMLSelectElement;
     sel.setAttribute('aria-label', 'Show the playbook as a client gets it');
     sel.dataset.pbClient = '1';
@@ -1075,7 +1095,12 @@ export function createHqPlaybooks(host: HqPlaybooksHost): { draw: (root: HTMLEle
       list.appendChild(li);
     }
     box.appendChild(list);
-    return box;
+    // The "i" sits over the corner, outside the summary: a tap on a
+    // summary opens and closes the list.
+    const over = el('div', 'pt-tour-over pt-pb-retired-over');
+    over.dataset.tour = 'hq.playbooks.retired';
+    over.append(box, tourSlot('hq.playbooks.retired'));
+    return over;
   }
 
   return { draw };

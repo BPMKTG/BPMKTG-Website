@@ -28,7 +28,7 @@ import { previewUrl } from '../data/preview';
 import {
   MAX_SLIDES, frameRatio, isSlideMedia, showsSlides, type SlideView,
 } from '../data/slides';
-import { el, icon } from './portal-dom';
+import { besideLabel, el, icon, tourSlot } from './portal-dom';
 import { showWhole } from './portal-picture';
 import { fieldShell, flashTick } from './portal-fields';
 
@@ -636,6 +636,8 @@ export function slidesBlock(c: PortalContentItem, slug: string | null, host: Sli
 
   if (shell) {
     shell.wrap.classList.add('pt-slides-edit');
+    shell.wrap.dataset.tour = 'hq.card.slides';
+    besideLabel(shell.wrap, tourSlot('hq.card.slides'));
     shell.wrap.dataset.slidesEdit = c.id.replace(/-/g, '').toLowerCase();
     input.id = shell.slot.dataset.fieldId!;
     input.type = 'url';

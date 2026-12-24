@@ -24,7 +24,7 @@ import {
   type PortalCalendarItem,
   type PortalMoment,
 } from '../data/portal';
-import { el, fmtDate, show } from './portal-dom';
+import { el, fmtDate, show, tourSlot } from './portal-dom';
 import { openSheet, sheetSubmit } from './portal-sheet';
 
 export interface MoveResult {
@@ -163,8 +163,12 @@ export function createMover(H: MoveHost) {
    */
   function openMomentSheet(it: PortalCalendarItem, iso: string, days: number) {
     openSheet(`Move ${it.title}?`, (form, close) => {
-      form.appendChild(el('p', 'pt-move-when',
-        `${fmtDate(it.date)} to ${fmtDate(iso)}, ${dayWord(days)}.`));
+      const when = el('p', 'pt-move-when',
+        `${fmtDate(it.date)} to ${fmtDate(iso)}, ${dayWord(days)}.`);
+      // HQ explains the cascade here, where it is being asked about.
+      when.dataset.tour = 'hq.calendar.move';
+      when.appendChild(tourSlot('hq.calendar.move'));
+      form.appendChild(when);
 
       const count = el('p', 'pt-move-count', 'Counting its campaign steps…');
       form.appendChild(count);

@@ -7142,9 +7142,11 @@ section('Pictures · shown whole or not at all');
 /* ── the tutorial ──────────────────────────────────────────────── */
 {
   const T = await import('../.tmp-portal-lib.mjs');
-  const ids = T.TOUR_STEPS.map((s) => s.id);
+  // What the source has to carry: each step's attribute, which is its
+  // id unless it names another.
+  const ids = [...new Set(T.TOUR_STEPS.map(T.tourAnchor))];
   is('tutorial: launched for clients, not yet for HQ', [T.TOUR_LAUNCHED.client, T.TOUR_LAUNCHED.hq], [true, false]);
-  is('tutorial check: nothing a client can be shown is placeholder text', T.tourProblems(T.TOUR_STEPS.map((s) => s.id)), []);
+  is('tutorial check: nothing a client can be shown is placeholder text', T.tourProblems(ids), []);
   is('tutorial: no more than 9 steps could show on any one tab for either client type',
      ['artist', 'cheer-gym'].flatMap((t) => ['home', 'calendar', 'vault', 'playbooks', 'files']
        .map((p) => T.tourSteps('client', p, t).length <= 9)).every(Boolean), true);
@@ -7158,18 +7160,18 @@ section('Pictures · shown whole or not at all');
      T.tourSteps('client', 'content', 'artist').map((s) => `${s.id}${s.side ? ` [${s.side}]` : ''}`),
      ['content.review', 'content.counter', 'content.sides', 'content.own.views [own]', 'content.own.newIdea [own]',
       'content.own.board [own]', 'content.campaigns.filters [campaigns]', 'content.campaigns.lanes [campaigns]']);
-  is('tutorial: no other tab has sides', T.TOUR_STEPS.filter((s) => s.side && s.page !== 'content').length, 0);
+  is('tutorial: no other tab has sides', T.TOUR_STEPS.filter((s) => s.audience === 'client' && s.side && s.page !== 'content').length, 0);
   is('tutorial: the features that carry an "i"',
      T.tourInfoSteps('client', 'artist').filter((s) => !s.infoOnly).map((s) => s.id),
      ['home.term', 'home.goals', 'home.kpis', 'home.todos', 'home.comingUp', 'content.review', 'content.counter',
       'playbooks.audit', 'playbooks.requests', 'reports.documents', 'reports.headline', 'reports.growthScore', 'reports.platforms']);
   is('tutorial: 34 features have an "i" and no step, and none of them is in a walkthrough',
-     [T.TOUR_STEPS.filter((s) => s.infoOnly).length, T.TOUR_STEPS.filter((s) => s.infoOnly && !s.info).length,
+     [T.TOUR_STEPS.filter((s) => s.audience === 'client' && s.infoOnly).length, T.TOUR_STEPS.filter((s) => s.infoOnly && !s.info).length,
       ['home', 'calendar', 'content', 'vault', 'playbooks', 'reports', 'files']
         .some((p) => T.tourSteps('client', p, 'artist').some((s) => s.infoOnly))], [34, 0, false]);
-  const icons = T.TOUR_STEPS.filter((s) => s.info).map((s) => s.id);
+  const icons = [...new Set(T.TOUR_STEPS.filter((s) => s.info).map(T.tourAnchor))];
   is('tutorial check: an icon entry is held to its anchor like a step',
-     T.tourProblems(ids.filter((i) => i !== 'card.status')).length, 1);
+     T.tourProblems(ids.filter((i) => i !== 'card.links')).length, 1);
   is('tutorial check: an "i" with nowhere to go fails, and so does a place with no "i"',
      [T.tourProblems(ids, undefined, undefined, icons), T.tourProblems(ids, undefined, undefined, icons.filter((i) => i !== 'card.links')).length,
       T.tourProblems(ids, undefined, undefined, [...icons, 'files.drive']).length], [[], 1, 1]);
@@ -7195,8 +7197,67 @@ section('Pictures · shown whole or not at all');
   const unwritten = T.TOUR_STEPS.map((s, i) => (i === 2 ? { ...s, body: `${T.PLACEHOLDER}. Not written yet.` } : s));
   is('tutorial check: a switch turned on over placeholder words fails, and names the step',
      T.tourProblems(ids, { client: true, hq: false }, unwritten), [`The client tutorial is switched on but step ${T.TOUR_STEPS[2].id} is still placeholder text.`]);
-  is('tutorial check: the HQ switch is still refused, its prompt is not written',
-     T.tourProblems(ids, { client: false, hq: true }).length, 1);
+  is('tutorial check: the HQ switch is still refused, over the two entries added since its words were written',
+     T.tourProblems(ids, { client: false, hq: true }),
+     ['The hq tutorial is switched on but step hq.drawer.deleteMoment is still placeholder text.',
+      'The hq tutorial is switched on but step hq.today.clientDeleted is still placeholder text.']);
+
+  /* HQ's own tutorial */
+  const hq = T.TOUR_STEPS.filter((s) => s.audience === 'hq');
+  const written = hq.filter((s) => !T.isPlaceholder(s));
+  is('hq tutorial: 65 steps and 48 icons are written, and two entries wait for words',
+     [written.filter((s) => !s.infoOnly).length, written.filter((s) => s.infoOnly).length, hq.length - written.length], [65, 48, 2]);
+  is('hq tutorial: every title and body fits a phone, with no em dash, and the prompt is written',
+     [written.every((s) => s.title.length <= 32 && s.body.length <= 180 && !/\u2014/.test(s.title + s.body)),
+      T.isPlaceholder({ title: T.TOUR_WORDS.hq.promptTitle, body: T.TOUR_WORDS.hq.promptBody })], [true, false]);
+  is('hq tutorial: the walkthrough steps that also carry an "i"',
+     hq.filter((s) => s.info && !s.infoOnly).map((s) => s.id),
+     ['hq.today.strip', 'hq.today.added', 'hq.today.owed', 'hq.client.facts', 'hq.client.waiting', 'hq.client.todos',
+      'hq.content.counter', 'hq.content.deliveries', 'hq.vault.state', 'hq.vault.needs', 'hq.playbooks.review',
+      'hq.pipeline.totals', 'hq.reports.drafts', 'hq.reports.covers']);
+  is('hq tutorial: the full tutorial is the eight tabs, and a client page and a client Vault each have their own',
+     [...new Set(hq.filter((s) => !s.infoOnly).map((s) => s.page))],
+     ['today', 'clients', 'client', 'calendar', 'content', 'vault', 'vaultClient', 'playbooks', 'pipeline', 'reports']);
+  is('hq tutorial: a step on something a client also sees is found by the attribute already on it',
+     [T.tourAnchor(T.tourStep('hq', 'hq.calendar.views')), T.tourAnchor(T.tourStep('hq', 'hq.card.status')),
+      T.tourAnchor(T.tourStep('hq', 'hq.today.strip')), T.tourStep('client', 'hq.today.strip')],
+     ['calendar.views', 'card.status', 'hq.today.strip', null]);
+  is('hq tutorial: a shared attribute missing from the source fails both audiences’ steps',
+     T.tourProblems(ids.filter((i) => i !== 'card.status')).map((p) => p.split(' ')[1]), ['card.status', 'hq.card.status']);
+  is('hq tutorial: two steps of one audience on one attribute is a failure',
+     T.tourProblems(ids, undefined, [...T.TOUR_STEPS, { ...T.tourStep('hq', 'hq.today.strip'), id: 'hq.today.twin', anchor: 'hq.today.strip' }]),
+     ['Two hq steps point at data-tour="hq.today.strip".']);
+  is('hq tutorial: only the two Vault views are sides', hq.filter((s) => s.side).map((s) => [s.id, s.page, s.side]),
+     [['hq.vault.needs', 'vaultClient', 'needs-show'], ['hq.vault.announce', 'vaultClient', 'shows']]);
+  is('hq tutorial: its events keep only HQ steps and HQ pages',
+     [T.readTourEvent({ event: 'exit', mode: 'page', page: 'client', step: 'hq.client.facts', n: 2, of: 7, seen: ['hq.client.viewAs', 'home.todos'] }, 'hq'),
+      T.readTourEvent({ event: 'start', mode: 'page', page: 'home' }, 'hq'), T.readTourEvent({ event: 'start', mode: 'page', page: 'vaultClient' }, 'client')],
+     [{ kind: 'exit', mode: 'page', page: 'client', seen: ['hq.client.viewAs'], step: 'hq.client.facts', n: 2, of: 7 }, null, null]);
+  is('client tutorial: the calendar key says colors', [T.tourStep('client', 'calendar.legend').title, /colou?rs/.exec(T.tourStep('client', 'calendar.legend').body)?.[0]],
+     ['What the colors mean', 'colors']);
+  {
+    const mem = new Map();
+    const kv = { get: async (k) => mem.get(k) ?? null, put: async (k, v) => { mem.set(k, v); } };
+    const who = (await T.sha256Hex('us@x.com')).slice(0, 16);
+    await T.recordHqTour({ PORTAL_KV: kv }, who, { kind: 'prompted' });
+    await T.recordHqTour({ PORTAL_KV: kv }, who, { kind: 'seen', seen: ['hq.today.strip'] });
+    const got = await T.readHqTour({ PORTAL_KV: kv }, who);
+    is('hq tutorial: one record for each of us, apart from every client’s',
+       [[...mem.keys()], !!got.prompted, got.seen, (await T.readTour({ PORTAL_KV: kv }, 'acme', who)).seen,
+        await T.recordHqTour({}, who, { kind: 'prompted' }), await T.recordHqTour({ PORTAL_KV: kv }, 'not a handle', { kind: 'prompted' })],
+       [[`tour:hq:${who}`], true, ['hq.today.strip'], [], false, false]);
+  }
+  {
+    const { readFileSync } = await import('node:fs');
+    const ui = readFileSync(new URL('../src/pages/portal/hq-ui.astro', import.meta.url), 'utf8');
+    const api = readFileSync(new URL('../functions/portal/hq/tour.ts', import.meta.url), 'utf8');
+    const data = readFileSync(new URL('../functions/portal/hq/data.ts', import.meta.url), 'utf8');
+    is('hq tutorial: nothing reaches HQ while it is off, a preview records nothing, and the server decides again',
+       [ui.includes('if (!mine && !preview) return;'), ui.includes('record: mine ? (event) =>'), ui.includes('if (!mine || mine.prompted) return;'),
+        api.includes("if (!tourOn(request, env, 'hq')) return hqJson({ ok: true, recorded: false });"),
+        api.indexOf('beginHq(request, env)', api.indexOf('onRequestPost')) > 0, data.includes("tourOn(request, env as TourEnv, 'hq')")],
+       [true, true, true, true, true, true]);
+  }
 
   const ev = (b) => T.readTourEvent(b, 'client');
   is('tutorial: an event keeps only steps that are in the registry',

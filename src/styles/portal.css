@@ -4799,6 +4799,13 @@ div.pt-pb-step-editing { border: 1px solid var(--pt-line); border-radius: var(--
 .pt-tour-line > .pt-field-label, .pt-field-head > .pt-field-label:has(+ .pt-tour-slot:not(:empty)) { flex: 0 1 auto; }
 .pt-field-head > .pt-tour-slot { margin: 0 auto 0 calc(var(--pt-2) * -1); }
 /* Laid over a corner, where the whole of the thing can be tapped. */
+/* HQ Playbooks: the "i" over the Retired list's corner, clear of its summary. */
+.pt-pb-retired-over > .pt-pb-retired:has(+ .pt-tour-slot:not(:empty)) > summary { padding-right: 44px; }
+.pt-sync-banner-text strong > .pt-tour-slot { margin-left: 2px; }
+.pt-pb-retired-over { margin-top: var(--pt-5); }
+.pt-pb-retired-over > .pt-pb-retired { margin-top: 0; }
+.pt-tour-line > .pt-pb-asks { flex: 1 1 auto; min-width: 0; }
+.pt-sheet-foot > .pt-tour-slot { align-self: center; }
 .pt-tour-over { position: relative; }
 .pt-tour-over > .pt-tour-slot { position: absolute; top: 12px; right: 12px; }
 .pt-tour-over > .pt-app-kinds:has(+ .pt-tour-slot:not(:empty)) { padding-right: 40px; }
@@ -4840,3 +4847,18 @@ div.pt-pb-step-editing { border: 1px solid var(--pt-line); border-radius: var(--
   .pt-tour-foot .pt-btn { min-height: 44px; flex: 1; }
 }
 @media (prefers-reduced-motion: reduce) { .pt-tour-ring { transition: none; } }
+
+/* ── HQ: the tutorial's menu, and its marks ───────────────────── */
+.hq-tourmenu { position: relative; flex: none; margin-right: var(--pt-2); }
+.hq-strip > .pt-tour-slot, .hq-owed > .pt-tour-slot { align-self: center; flex: none; }
+.hq-doc-gaps > .pt-tour-slot, .hq-card-flag > .pt-tour-slot, .hq-why-band > .pt-tour-slot,
+.pt-move-when > .pt-tour-slot, .hq-brief .pt-tour-slot { margin-left: var(--pt-2); vertical-align: middle; }
+.pt-edit-label > .pt-tour-slot, .pt-stepnote-label > .pt-tour-slot, .vt-moment-h > .pt-tour-slot { margin-left: var(--pt-2); }
+
+/* HQ tutorial: Vault and Playbooks */
+/* The sync review's foot holds three buttons and an "i". On a phone
+   the one that writes takes a row of its own, so none is squeezed. */
+@media (max-width: 560px) {
+  .pt-sheet-foot:has(> [data-sync-future]) { flex-wrap: wrap; }
+  .pt-sheet-foot:has(> [data-sync-future]) > .pt-btn-primary { flex: 1 0 100%; }
+}

@@ -1110,6 +1110,7 @@ export function createCalendar(H: CalendarHost) {
    *  on hover and to a screen reader instead of being a colour. */
   function dayFlagMark(why: string): HTMLElement {
     const f = el('span', 'pt-cal-flag');
+    f.dataset.tour = 'hq.calendar.clash';
     f.title = why;
     f.setAttribute('role', 'img');
     f.setAttribute('aria-label', why);
@@ -1393,7 +1394,9 @@ export function createCalendar(H: CalendarHost) {
       if (sameDay(day, today)) head.appendChild(el('span', 'pt-tag', 'Today'));
       const day_ = sortDay(map.get(k)!);
       const flag = H.dayFlag?.(day_) ?? null;
-      if (flag) head.appendChild(dayFlagMark(flag));
+      // Only here is there room for an "i" beside the mark: in a
+      // month cell it would sit on the date.
+      if (flag) head.append(dayFlagMark(flag), tourSlot('hq.calendar.clash'));
       group.appendChild(head);
       const list = el('ul');
       const pad = day_.some(H.canTick) || day_.some((i) => H.finished?.(i) ?? false);

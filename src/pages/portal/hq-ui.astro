@@ -120,7 +120,7 @@ const NAV = [
         <span class="hq-word">blueprint</span><span class="hq-mark">HQ</span>
       </a>
 
-      <div class="hq-search" data-search>
+      <div class="hq-search" data-search data-tour="hq.shell.search">
         <label class="pt-visually-hidden" for="hq-q">Search clients, moments and content</label>
         <svg class="hq-search-icon" aria-hidden="true" focusable="false"><use href="#pt-i-search"/></svg>
         <input id="hq-q" type="search" placeholder="Search clients, moments, content" autocomplete="off" data-q />
@@ -128,12 +128,18 @@ const NAV = [
       </div>
 
       <div class="pt-topbar-spacer"></div>
+      <div class="hq-tourmenu" data-tour-wrap hidden>
+        <button class="pt-btn pt-btn-sm" type="button" data-tour-open aria-haspopup="menu" aria-expanded="false">
+          <span>Tutorial</span>
+        </button>
+        <div class="pt-menu" role="menu" data-tour-list hidden></div>
+      </div>
       <button class="pt-btn pt-btn-sm hq-notify" type="button" data-notifications>Notifications</button>
       <div class="hq-who" data-who></div>
     </header>
 
     <div class="pt-body">
-      <nav class="pt-sidebar" aria-label="Blueprint HQ">
+      <nav class="pt-sidebar" aria-label="Blueprint HQ" data-tour="hq.shell.nav">
         {NAV.map((n) => (
           <a class="pt-nav-item" href={`#/${n.id}`} data-nav={n.id}>
             <svg aria-hidden="true" focusable="false"><use href={`#pt-i-${n.icon}`}/></svg>
@@ -177,7 +183,7 @@ const NAV = [
     {/* The sidebar is display:none under 900px, so without this there
         is no way off the Today tab on a phone. Same markup and the
         same classes the client portal's tab bar uses. */}
-    <nav class="pt-tabbar" aria-label="Blueprint HQ" data-many>
+    <nav class="pt-tabbar" aria-label="Blueprint HQ" data-many data-tour="hq.shell.nav">
       {NAV.map((n) => (
         <a class="pt-tab" href={`#/${n.id}`} data-nav={n.id}>
           <svg aria-hidden="true" focusable="false"><use href={`#pt-i-${n.icon}`}/></svg>
@@ -276,8 +282,10 @@ const NAV = [
   import { createOwnContent, type OwnContent } from '../../scripts/portal-own-content';
   import { fillContentDrawer as fillSharedDrawer } from '../../scripts/portal-content-drawer';
   import { notificationSheet } from '../../scripts/portal-app';
+  import { TOUR_WORDS } from '../../data/tutorial';
+  import { createTour, type Tour } from '../../scripts/portal-tour';
   import { momentVaultBlock, mountVault, mountVaultOverview, syncVaultsOnOpen, type VaultMount } from '../../scripts/portal-vault';
-  import { clear, el, icon, q, qq, show } from '../../scripts/portal-dom';
+  import { besideLabel, clear, el, icon, q, qq, show, tourSlot } from '../../scripts/portal-dom';
   import { createTodos, type Todos } from '../../scripts/portal-todos';
   import { editableText, feedsBlock } from '../../scripts/portal-card-edit';
   import {
@@ -518,6 +526,7 @@ const NAV = [
     }
 
     const grid = el('div', 'hq-cards');
+    grid.dataset.tour = 'hq.clients.cards';
     for (const c of list) grid.appendChild(clientCard(c));
     root.appendChild(grid);
   }
@@ -552,7 +561,9 @@ const NAV = [
     card.href = `#/clients/${c.slug}`;
 
     const head = el('div', 'hq-card-head');
-    head.appendChild(healthDot(v));
+    const dot = healthDot(v);
+    dot.dataset.tour = 'hq.clients.health';
+    head.appendChild(dot);
     const names = el('div', 'hq-card-names');
     names.append(
       el('div', 'hq-card-name', c.artist),
@@ -566,6 +577,7 @@ const NAV = [
     const t = termProgress(c.termStart ?? null, c.termEnd ?? null);
     if (t) {
       const term = el('div', 'hq-term');
+      term.dataset.tour = 'hq.clients.term';
       const label = el('div', 'hq-term-l');
       label.append(
         el('span', undefined, t.state === 'before'
@@ -583,6 +595,7 @@ const NAV = [
 
     const next = nextMoment(c);
     const line = el('div', 'hq-card-next');
+    line.dataset.tour = 'hq.clients.next';
     if (next) {
       const n = daysUntilDay(next.date) ?? 0;
       line.appendChild(icon(next.momentType === 'Show' ? 'ticket' : 'film'));
@@ -594,6 +607,7 @@ const NAV = [
     card.appendChild(line);
 
     const stats = el('div', 'hq-stats');
+    stats.dataset.tour = 'hq.clients.stats';
     const owed = deliverablesFor(c);
     stats.append(
       stat('ours overdue', String(f.overdueBlueprint), f.overdueBlueprint ? 'bad' : undefined),
@@ -671,6 +685,7 @@ const NAV = [
     asClient.href = `/portal/${c.slug}`;
     asClient.appendChild(icon('ext'));
     asClient.appendChild(el('span', undefined, 'View as client'));
+    asClient.dataset.tour = 'hq.client.viewAs';
     bar.appendChild(asClient);
     root.appendChild(bar);
 
@@ -678,6 +693,8 @@ const NAV = [
       const why = el('div', `hq-why-band hq-why-${v.level}`);
       why.appendChild(icon('info'));
       why.appendChild(el('span', undefined, v.reasons.join(' · ')));
+      why.dataset.tour = 'hq.client.why';
+      why.appendChild(tourSlot('hq.client.why'));
       root.appendChild(why);
     }
 
@@ -691,17 +708,19 @@ const NAV = [
     root.appendChild(tutorialCard(c));
   }
 
-  function cardShell(title: string): { card: HTMLElement; body: HTMLElement } {
+  function cardShell(title: string): { card: HTMLElement; body: HTMLElement; head: HTMLElement } {
     const card = el('section', 'pt-card hq-block');
     const head = el('div', 'pt-card-head');
     head.appendChild(el('h2', undefined, title));
     const body = el('div', 'pt-card-body');
     card.append(head, body);
-    return { card, body };
+    return { card, body, head };
   }
 
   function detailFacts(c: CardClient, f: ReturnType<typeof factsFor>): HTMLElement {
-    const { card, body } = cardShell('Where they are');
+    const { card, body, head } = cardShell('Where they are');
+    card.dataset.tour = 'hq.client.facts';
+    head.appendChild(tourSlot('hq.client.facts'));
     const stats = el('div', 'hq-stats hq-stats-wide');
     const t = termProgress(c.termStart ?? null, c.termEnd ?? null);
     stats.append(
@@ -718,9 +737,12 @@ const NAV = [
 
     const up = stepUpSoon(c.rateStepUp ?? null);
     if (up !== null) {
-      body.appendChild(el('div', 'hq-card-flag',
+      const flag = el('div', 'hq-card-flag',
         `Rate step-up ${up === 0 ? 'today' : `in ${up} days`}${
-          c.fullRate ? `, to $${Number(c.fullRate).toLocaleString('en-US')}` : ''}`));
+          c.fullRate ? `, to $${Number(c.fullRate).toLocaleString('en-US')}` : ''}`);
+      flag.dataset.tour = 'hq.clients.rate';
+      flag.appendChild(tourSlot('hq.clients.rate'));
+      body.appendChild(flag);
     }
     return card;
   }
@@ -757,6 +779,7 @@ const NAV = [
 
   function linksCard(c: CardClient): HTMLElement {
     const { card, body } = cardShell('Links');
+    card.dataset.tour = 'hq.client.links';
     const row = el('div', 'hq-links');
     const any = [
       linkRow('Client Folder', c.clientFolder),
@@ -798,6 +821,7 @@ const NAV = [
     const brief = c.brandBriefPdf ?? null;
     const ours = briefIsOurs(brief);
     const wrap = el('div', 'hq-brief');
+    wrap.dataset.tour = 'hq.client.brief';
 
     if (briefEdit === c.pageId) {
       wrap.appendChild(briefForm(c));
@@ -810,6 +834,7 @@ const NAV = [
       : ours
         ? 'Brand brief: a PDF we hold, on their Files tab.'
         : `Brand brief: a link to ${briefHostOf(brief) ?? 'another app'}.`;
+    said.appendChild(tourSlot('hq.client.brief'));
     wrap.appendChild(said);
 
     const acts = el('div', 'hq-brief-acts');
@@ -972,7 +997,9 @@ const NAV = [
   /** Their open to-dos, ours kept out: this card answers "what are we
    *  waiting on them for". */
   function todosCard(c: CardClient): HTMLElement {
-    const { card, body } = cardShell('What we are waiting on');
+    const { card, body, head } = cardShell('What we are waiting on');
+    card.dataset.tour = 'hq.client.waiting';
+    head.appendChild(tourSlot('hq.client.waiting'));
     const today = isoToday();
     const rows = (HQ?.calendar ?? [])
       .filter((s: any) => s.clientId === c.pageId && s.kind !== 'Moment'
@@ -1017,7 +1044,9 @@ const NAV = [
    * page the next time it loads.
    */
   function addedTodosCard(c: CardClient): HTMLElement {
-    const { card, body } = cardShell('To-dos');
+    const { card, body, head } = cardShell('To-dos');
+    card.dataset.tour = 'hq.client.todos';
+    head.appendChild(tourSlot('hq.client.todos'));
     let entry = ADDED_TODOS.get(c.slug);
     if (!entry) {
       const made = {
@@ -1068,7 +1097,9 @@ const NAV = [
   }
 
   function calendarCard(c: CardClient): HTMLElement {
-    const { card, body } = cardShell('Coming up');
+    const { card, body, head } = cardShell('Coming up');
+    card.dataset.tour = 'hq.client.comingUp';
+    head.appendChild(tourSlot('hq.client.comingUp'));
     const today = isoToday();
     const rows = (HQ?.calendar ?? [])
       .filter((m: any) => m.clientId === c.pageId && m.date && m.date >= today
@@ -1097,7 +1128,9 @@ const NAV = [
    *  only a handle in the store, so the server matches each one to the
    *  client's Portal Emails and this shows the address. */
   function tutorialCard(c: CardClient): HTMLElement {
-    const { card, body } = cardShell('Tutorial');
+    const { card, body, head } = cardShell('Tutorial');
+    card.dataset.tour = 'hq.client.tutorial';
+    head.appendChild(tourSlot('hq.client.tutorial'));
     card.dataset.tutorial = '1';
     if (!c.slug) {
       body.appendChild(el('p', 'hq-none', 'No portal slug on the client row.'));
@@ -1139,6 +1172,7 @@ const NAV = [
 
   function reportsCard(c: CardClient): HTMLElement {
     const { card, body } = cardShell('Reports');
+    card.dataset.tour = 'hq.client.reports';
     const rows = (HQ?.snapshots ?? [])
       .filter((s: any) => s.clientId === c.pageId)
       .sort((a: any, b: any) => String(b.date ?? '').localeCompare(String(a.date ?? '')));
@@ -1394,6 +1428,7 @@ const NAV = [
       dayAction: (day) => {
         const b = el('button', 'hq-day-add') as HTMLButtonElement;
         b.type = 'button';
+        b.dataset.tour = 'hq.calendar.addStep';
         b.setAttribute('aria-label', `Add a step on ${shortDay(isoOfDate(day))}`);
         b.title = 'Add a step';
         b.appendChild(icon('plus'));
@@ -1720,7 +1755,8 @@ const NAV = [
       skip.type = 'button';
       skip.dataset.stepSkip = it.id;
       skip.addEventListener('click', () => { closeCalDrawer(); void skipHqStep(skipSlug, it.id); });
-      acts.appendChild(skip);
+      skip.dataset.tour = 'hq.drawer.skip';
+      acts.append(skip, tourSlot('hq.drawer.skip'));
       body.appendChild(acts);
     }
 
@@ -1728,22 +1764,35 @@ const NAV = [
     // what only we read. Each opens where it stands.
     const row = it as PortalCalendarItem & { notes?: string | null; feeds?: string[]; handAdded?: boolean };
     if (row.handAdded) body.appendChild(el('span', 'pt-tag hq-tag-hand', 'Added by hand'));
-    body.appendChild(editableText({
+    // The "i" goes in the heading above each, never in the text
+    // itself: that is a button, and a tap on it starts an edit.
+    const heading = (box: HTMLElement) => box.querySelector('h3') ?? box;
+    const titleBox = editableText({
       label: 'Title', value: it.title, addLabel: 'Add a title', required: true,
       maxLength: CARD_TITLE_MAX,
       save: (v) => { void saveCalText(it, { title: v }); },
-    }));
-    body.appendChild(editableText({
+    });
+    titleBox.dataset.tour = 'hq.drawer.title';
+    heading(titleBox).appendChild(tourSlot('hq.drawer.title'));
+    body.appendChild(titleBox);
+    const briefBox = editableText({
       label: 'Brief (client sees this)', value: String(row.brief ?? '').trim(), addLabel: 'Add a brief',
       lines: 5, maxLength: CARD_TEXT_MAX, placeholder: 'What to do, the way you would say it to them',
       save: (v) => { void saveCalText(it, { brief: v }); },
-    }));
+    });
+    briefBox.dataset.tour = 'hq.drawer.brief';
+    heading(briefBox).appendChild(tourSlot('hq.drawer.brief'));
+    body.appendChild(briefBox);
 
     // A film session and the pieces it is filmed for: each piece's
     // name and post date, read live, so no note has to carry a date.
     if (it.kind === 'Step' && flowOf(it as any) === FILM_SESSION && who) {
       const block = feedsBlock(fedPieces(row.feeds, calCards()), () => chooseFeeds(it, who.slug));
-      if (block) body.appendChild(block);
+      if (block) {
+        block.dataset.tour = 'hq.drawer.feeds';
+        heading(block).appendChild(tourSlot('hq.drawer.feeds'));
+        body.appendChild(block);
+      }
     }
 
     // What the client wrote on a step that asks for it. Shown whole
@@ -1756,14 +1805,19 @@ const NAV = [
         el('h3', 'pt-stepnote-label', 'Client notes'),
         el('p', 'pt-stepnote-read', theirs || 'Nothing written yet.'),
       );
+      box.dataset.tour = 'hq.drawer.clientNotes';
+      heading(box).appendChild(tourSlot('hq.drawer.clientNotes'));
       body.appendChild(box);
     }
 
-    body.appendChild(editableText({
+    const notesBox = editableText({
       label: 'Notes (internal)', value: String(row.notes ?? '').trim(), addLabel: 'Add notes',
       lines: 5, maxLength: CARD_TEXT_MAX, placeholder: 'Only Blueprint sees this',
       save: (v) => { void saveCalText(it, { notes: v }); },
-    }));
+    });
+    notesBox.dataset.tour = 'hq.drawer.internal';
+    heading(notesBox).appendChild(tourSlot('hq.drawer.internal'));
+    body.appendChild(notesBox);
 
     // A moment's own photos and clips: what the Vault has linked to
     // it, and its gaps strip.
@@ -1791,13 +1845,15 @@ const NAV = [
         gone.type = 'button';
         gone.dataset.deleteMoment = '1';
         gone.addEventListener('click', () => { closeCalDrawer(); deleteMoment(it, who.slug); });
-        links.append(gone);
+        gone.dataset.tour = 'hq.drawer.deleteMoment';
+        links.append(gone, tourSlot('hq.drawer.deleteMoment'));
       }
       if (row.handAdded && it.kind === 'Step') {
         const del = el('button', 'pt-btn hq-btn-del', 'Delete step') as HTMLButtonElement;
         del.type = 'button';
         del.addEventListener('click', () => deleteHandStep(it, who.slug));
-        links.append(del);
+        del.dataset.tour = 'hq.drawer.delete';
+        links.append(del, tourSlot('hq.drawer.delete'));
       }
       foot.appendChild(links);
       show(foot, true);
@@ -1969,7 +2025,10 @@ const NAV = [
       form.appendChild(sheetField('Title', title));
 
       const kind = select(HAND_KINDS.map((k) => [k, HAND_KIND_LABEL[k]]), 'task');
-      form.appendChild(sheetField('What kind', kind));
+      const kindField = sheetField('What kind', kind);
+      kindField.dataset.tour = 'hq.addStep.kind';
+      besideLabel(kindField, tourSlot('hq.addStep.kind'));
+      form.appendChild(kindField);
 
       const flowWrap = el('div', 'hq-addstep-group');
       form.appendChild(flowWrap);
@@ -2346,7 +2405,9 @@ const NAV = [
   /* ── the tab ──────────────────────────────────────────────────── */
 
   function drawCalendarTab(root: HTMLElement) {
-    root.appendChild(whoBar());
+    const who = whoBar();
+    who.dataset.tour = 'hq.calendar.who';
+    root.appendChild(who);
     const mount = el('div');
     mount.dataset.calroot = '1';
     root.appendChild(mount);
@@ -2773,7 +2834,9 @@ const NAV = [
   }
 
   function drawContentTab(root: HTMLElement) {
-    root.appendChild(whoBar());
+    const who = whoBar();
+    who.dataset.tour = 'hq.content.who';
+    root.appendChild(who);
     const bar = el('div', 'pt-toolbar');
     bar.appendChild(el('h1', undefined, 'Content'));
     bar.appendChild(el('p', 'pt-sub',
@@ -2785,6 +2848,7 @@ const NAV = [
   /** The same board on one client's own page, filtered to them. */
   function clientBoard(slug: string): HTMLElement {
     const wrap = el('section', 'hq-sec');
+    wrap.dataset.tour = 'hq.client.content';
     wrap.appendChild(el('h2', undefined, 'Content'));
     wrap.appendChild(mountBoard(slug));
     return wrap;
@@ -2913,10 +2977,13 @@ const NAV = [
       total('active', `${activeRows.length} of ${ACTIVE_CAP}`,
         activeRows.length >= ACTIVE_CAP ? 'full' : undefined),
     );
+    totals.dataset.tour = 'hq.pipeline.totals';
+    totals.appendChild(tourSlot('hq.pipeline.totals'));
     bar.appendChild(totals);
 
     const add = el('button', 'pt-btn pt-btn-primary');
     add.type = 'button';
+    add.dataset.tour = 'hq.pipeline.new';
     add.appendChild(icon('plus'));
     add.appendChild(el('span', undefined, 'New lead'));
     add.addEventListener('click', () => { adding = true; draw('pipeline'); });
@@ -2924,6 +2991,7 @@ const NAV = [
     root.appendChild(bar);
 
     const board = el('div', 'hq-pipe');
+    board.dataset.tour = 'hq.pipeline.stages';
     for (const stage of HQ_STAGES) {
       board.appendChild(pipeColumn(stage, all.filter((c) => c.stage === stage)));
     }
@@ -2956,7 +3024,8 @@ const NAV = [
       toggle.setAttribute('aria-label', endedOpen ? 'Collapse Ended' : 'Expand Ended');
       toggle.appendChild(icon(endedOpen ? 'chev' : 'chev-left'));
       toggle.addEventListener('click', () => { endedOpen = !endedOpen; draw('pipeline'); });
-      head.appendChild(toggle);
+      head.dataset.tour = 'hq.pipeline.ended';
+      head.append(toggle, tourSlot('hq.pipeline.ended'));
     }
     col.appendChild(head);
 
@@ -2997,7 +3066,10 @@ const NAV = [
       return card;
     }
 
+    card.dataset.tour = 'hq.pipeline.card';
     const top = el('div', 'hq-pipe-top');
+    // The name is where a card is picked up to move it.
+    top.dataset.tour = 'hq.pipeline.drag';
     top.appendChild(el('span', 'hq-pipe-name', c.artist));
     if (c.monthlyRate) top.appendChild(el('span', 'hq-pipe-rate', money(c.monthlyRate)));
     card.appendChild(top);
@@ -3023,6 +3095,7 @@ const NAV = [
     const acts = el('div', 'hq-pipe-foot');
     const edit = el('button', 'hq-pipe-link', 'Edit');
     edit.type = 'button';
+    edit.dataset.tour = 'hq.pipeline.edit';
     edit.addEventListener('click', (e) => {
       e.stopPropagation();
       editing = c.pageId;
@@ -3345,23 +3418,45 @@ const NAV = [
     const live = reportPublished(snaps);
     const audits = sortAudits((HQ?.audits ?? []) as any[]);
 
-    root.appendChild(docSection('Drafts', drafts.length, drafts.length
+    const draftSec = docSection('Drafts', drafts.length, drafts.length
       ? drafts.map(draftRow)
-      : [note('Nothing unpublished. Every month on file has gone out.')]));
+      : [note('Nothing unpublished. Every month on file has gone out.')]);
+    draftSec.dataset.tour = 'hq.reports.drafts';
+    draftSec.firstElementChild?.appendChild(tourSlot('hq.reports.drafts'));
+    root.appendChild(draftSec);
 
-    root.appendChild(docSection('Published', live.length, live.length
+    const liveSec = docSection('Published', live.length, live.length
       ? live.slice(0, 24).map(publishedRow)
-      : [note('No month has been published yet.')]));
+      : [note('No month has been published yet.')]);
+    liveSec.dataset.tour = 'hq.reports.published';
+    root.appendChild(liveSec);
 
-    root.appendChild(docSection('Growth audits', audits.length, audits.length
+    const auditSec = docSection('Growth audits', audits.length, audits.length
       ? audits.map(auditRow)
-      : [note('No audits on file.')]));
+      : [note('No audits on file.')]);
+    auditSec.dataset.tour = 'hq.reports.audits';
+    root.appendChild(auditSec);
 
     root.appendChild(coverSection());
   }
 
   function note(text: string): HTMLElement {
     return el('p', 'hq-none', text);
+  }
+
+  /** A row's button, by what it says. */
+  const actOf = (acts: HTMLElement, label: string): HTMLElement | null =>
+    Array.from(acts.querySelectorAll<HTMLElement>('button')).find((b) => b.textContent === label) ?? null;
+
+  /** The tutorial's marks on a month's buttons. An "i" goes after a
+   *  button, never in it. */
+  function markReportActs(acts: HTMLElement): void {
+    const pre = acts.querySelector<HTMLElement>('a');
+    if (pre) pre.dataset.tour = 'hq.reports.preview';
+    const again = actOf(acts, 'Regenerate PDF');
+    if (again) { again.dataset.tour = 'hq.reports.regenerate'; again.after(tourSlot('hq.reports.regenerate')); }
+    const out = actOf(acts, 'Publish');
+    if (out) out.dataset.tour = 'hq.reports.publish';
   }
 
   function docSection(title: string, count: number, rows: HTMLElement[]): HTMLElement {
@@ -3435,6 +3530,8 @@ const NAV = [
         draw('reports');
         return 'Published. They see these numbers on their next load.';
       }));
+      const numbers = actOf(acts, 'Publish numbers');
+      if (numbers) { numbers.dataset.tour = 'hq.reports.numbers'; numbers.after(tourSlot('hq.reports.numbers')); }
       return row;
     }
     acts.appendChild(previewLink(base));
@@ -3466,6 +3563,7 @@ const NAV = [
       }
       return bad('Published. The email did not send, which is in the logs.');
     }));
+    markReportActs(acts);
     if (s.reportPdf) acts.appendChild(fileLink(s.reportPdf, 'PDF'));
     return row;
   }
@@ -3490,7 +3588,9 @@ const NAV = [
    */
   function gapLine(gaps: ReturnType<typeof reportGaps>): HTMLElement {
     const wrap = el('div', 'hq-doc-gaps');
+    wrap.dataset.tour = 'hq.reports.gaps';
     wrap.appendChild(el('span', 'hq-doc-ql', 'Not written'));
+    wrap.appendChild(tourSlot('hq.reports.gaps'));
     const ordered = [...gaps].sort((a, b) => Number(b.blocking) - Number(a.blocking));
     for (const g of ordered) {
       const chip = el('span', `hq-gap${g.blocking ? ' hq-gap-bad' : ''}`, g.label);
@@ -3523,6 +3623,7 @@ const NAV = [
         return 'PDF regenerated.';
       }));
     }
+    markReportActs(acts);
     if (s.reportPdf) acts.appendChild(fileLink(s.reportPdf, 'PDF'));
     return row;
   }
@@ -3610,6 +3711,8 @@ const NAV = [
       }
     }
 
+    const share = actOf(acts, 'New share link') ?? actOf(acts, 'Create share link');
+    if (share) { share.dataset.tour = 'hq.reports.share'; share.after(tourSlot('hq.reports.share')); }
     if (a.auditPdf) acts.appendChild(fileLink(a.auditPdf, 'PDF'));
     return row;
   }
@@ -3642,8 +3745,9 @@ const NAV = [
     const withPortals = cards().filter((c) => c.slug);
     const sec = el('section', 'hq-sec');
     const head = el('div', 'hq-sec-head');
-    head.append(el('h2', undefined, 'Cover photos'),
+    head.append(el('h2', undefined, 'Cover photos'), tourSlot('hq.reports.covers'),
       el('span', 'hq-sec-count', String(withPortals.length)));
+    sec.dataset.tour = 'hq.reports.covers';
     sec.appendChild(head);
 
     const list = el('div', 'hq-docs');
@@ -3879,19 +3983,24 @@ const NAV = [
       return;
     }
 
+    // Everything below this line is "what is due", however it is cut.
+    const due = el('div', 'hq-due');
+    due.dataset.tour = 'hq.today.rows';
+    root.appendChild(due);
+
     if (GROUP === 'campaign') {
       // One pass over all three buckets: a campaign does not stop at
       // the end of the week, and splitting it by day here would be the
       // view this toggle exists to get away from. Overdue rows keep
       // their late date, which is how they still read as late.
       const rows = [...lists.overdue, ...lists.today, ...lists.week];
-      for (const g of groupByCampaign(rows)) root.appendChild(campSection(g));
+      for (const g of groupByCampaign(rows)) due.appendChild(campSection(g));
       return;
     }
 
-    if (lists.overdue.length) root.appendChild(section('Overdue', lists.overdue, true));
-    if (lists.today.length) root.appendChild(section('Due today', lists.today));
-    if (lists.week.length) root.appendChild(section('This week', lists.week));
+    if (lists.overdue.length) due.appendChild(section('Overdue', lists.overdue, true));
+    if (lists.today.length) due.appendChild(section('Due today', lists.today));
+    if (lists.week.length) due.appendChild(section('This week', lists.week));
   }
 
   /**
@@ -3911,6 +4020,7 @@ const NAV = [
     if (names.length < 2) return null;
     const bar = el('div', 'pt-whobar');
     bar.dataset.todayWho = '';
+    bar.dataset.tour = 'hq.today.clients';
     bar.setAttribute('role', 'group');
     bar.setAttribute('aria-label', 'Which clients');
     bar.appendChild(el('span', 'pt-whobar-label', 'Clients'));
@@ -3995,6 +4105,8 @@ const NAV = [
     sec.dataset.previewFailures = '1';
     const head = el('div', 'hq-sec-head');
     head.appendChild(el('h2', undefined, 'Previews to fix'));
+    head.appendChild(tourSlot('hq.today.previews'));
+    sec.dataset.tour = 'hq.today.previews';
     if (failed.length) head.appendChild(el('span', 'hq-sec-count', String(failed.length)));
     sec.appendChild(head);
     for (const line of setup) {
@@ -4048,8 +4160,10 @@ const NAV = [
     const titleOf = (id: string | null) => ((HQ?.calendar ?? []) as HqCalItem[]).find((r) => r.id === id)?.title ?? null;
     const sec = el('section', 'hq-sec hq-added');
     sec.dataset.clientAdded = '1';
+    sec.dataset.tour = 'hq.today.added';
     const head = el('div', 'hq-sec-head');
     head.appendChild(el('h2', undefined, 'Client added: confirm'));
+    head.appendChild(tourSlot('hq.today.added'));
     head.appendChild(el('span', 'hq-sec-count', String(rows.length)));
     sec.appendChild(head);
     sec.appendChild(el('p', 'hq-added-note',
@@ -4117,8 +4231,10 @@ const NAV = [
     if (!notes.length) return null;
     const sec = el('section', 'hq-sec hq-added');
     sec.dataset.clientDeleted = '1';
+    sec.dataset.tour = 'hq.today.clientDeleted';
     const head = el('div', 'hq-sec-head');
     head.appendChild(el('h2', undefined, 'Client deleted a moment'));
+    head.appendChild(tourSlot('hq.today.clientDeleted'));
     head.appendChild(el('span', 'hq-sec-count', String(notes.length)));
     sec.appendChild(head);
     sec.appendChild(el('p', 'hq-added-note',
@@ -4190,6 +4306,7 @@ const NAV = [
     const live = calClients();
     const wrap = el('div', 'hq-owed');
     wrap.setAttribute('aria-label', 'Deliverables this month');
+    wrap.dataset.tour = 'hq.today.owed';
     if (!live.length) { show(wrap, false); return wrap; }
     for (const c of live) {
       // The band is for a client counted in posts. One counted in
@@ -4208,6 +4325,9 @@ const NAV = [
         : `${c.artist}: ${d.posted} of ${d.total} out so far this month.`;
       wrap.appendChild(a);
     }
+    // Nobody counted in posts: no strip, and nothing to explain.
+    if (!wrap.firstChild) { show(wrap, false); return wrap; }
+    wrap.appendChild(tourSlot('hq.today.owed'));
     return wrap;
   }
 
@@ -4217,10 +4337,14 @@ const NAV = [
     const items = stripItems(HQ?.calendar ?? [], byId);
 
     if (!items.length) {
-      return el('div', 'hq-strip-empty', 'No moment in the next fortnight.');
+      const none = el('div', 'hq-strip-empty', 'No moment in the next fortnight.');
+      none.dataset.tour = 'hq.today.strip';
+      none.appendChild(tourSlot('hq.today.strip'));
+      return none;
     }
 
     const wrap = el('div', 'hq-strip');
+    wrap.dataset.tour = 'hq.today.strip';
     wrap.setAttribute('aria-label', 'Moments, next fortnight');
     for (const it of items) {
       const a = el('a', `hq-strip-item hq-strip-${it.momentType === 'Show' ? 'show' : 'release'}`);
@@ -4233,6 +4357,8 @@ const NAV = [
       );
       wrap.appendChild(a);
     }
+    // After the last moment, never in one: each of those is a link.
+    wrap.appendChild(tourSlot('hq.today.strip'));
     return wrap;
   }
 
@@ -4241,6 +4367,7 @@ const NAV = [
     bar.appendChild(el('h1', undefined, 'Today'));
 
     const seg = el('div', 'hq-seg');
+    seg.dataset.tour = 'hq.today.filters';
     seg.setAttribute('role', 'group');
     seg.setAttribute('aria-label', 'Whose work to show');
     const opts: Array<[HqFilter, string]> = [
@@ -4259,6 +4386,7 @@ const NAV = [
     bar.appendChild(seg);
 
     const grp = el('div', 'hq-seg');
+    grp.dataset.tour = 'hq.today.groupBy';
     grp.setAttribute('role', 'group');
     grp.setAttribute('aria-label', 'Group by');
     for (const [value, label] of [['date', 'Date'], ['campaign', 'Campaign']] as Array<[GroupBy, string]>) {
@@ -4272,7 +4400,7 @@ const NAV = [
       });
       grp.appendChild(b);
     }
-    bar.append(el('span', 'hq-bar-label', 'Group by'), grp);
+    bar.append(el('span', 'hq-bar-label', 'Group by'), grp, tourSlot('hq.today.groupBy'));
     return bar;
   }
 
@@ -4369,6 +4497,7 @@ const NAV = [
   function addSnooze(acts: HTMLElement, row: HTMLElement, r: HqRow) {
     const btn = el('button', 'pt-btn pt-btn-icon');
     btn.type = 'button';
+    btn.dataset.tour = 'hq.today.snooze';
     const does = r.skippable ? 'Snooze or skip' : 'Snooze';
     btn.title = does;
     btn.setAttribute('aria-label', `${does} "${r.title}"`);
@@ -4424,7 +4553,7 @@ const NAV = [
       if (!menu.hidden) menu.scrollIntoView({ block: 'nearest' });
     });
 
-    acts.append(btn, menu);
+    acts.append(tourSlot('hq.today.snooze'), btn, menu);
   }
 
   /* ── the writes ──────────────────────────────────────────────── */
@@ -4633,6 +4762,126 @@ const NAV = [
     });
   }
 
+  /* ── the tutorial ─────────────────────────────────────────────
+     The same engine the client portal uses, with HQ's own steps. It
+     only points and explains: nothing here clicks, saves or moves
+     anything.
+
+     While the HQ launch switch is off the server says nothing about
+     it and this does nothing, with one way in: /portal/hq?tour=preview
+     shows the menu and the icons to whoever is signed in to HQ, asks
+     nothing on arrival and records nothing. */
+  let TOUR: Tour | null = null;
+
+  /** The page the tutorial is on. A client's own page and a client's
+   *  own Vault are each a page of their own, with their own steps. */
+  function tourPage(): string {
+    const view = currentView();
+    if (view === 'clients' && currentParam()) return 'client';
+    if (view === 'vault' && currentParam()) return 'vaultClient';
+    return view;
+  }
+  const tourViewOf = (page: string): string =>
+    (page === 'client' ? 'clients' : page === 'vaultClient' ? 'vault' : page);
+  const TOUR_SIDES: Record<string, string> = { 'needs-show': 'Needs a moment', shows: 'By moment' };
+
+  function startTour() {
+    const mine = (HQ?.viewer?.tour ?? null) as { prompted: boolean; seen: string[] } | null;
+    const preview = !mine && new URLSearchParams(location.search).get('tour') === 'preview';
+    if (!mine && !preview) return;
+    TOUR = createTour({
+      audience: 'hq',
+      type: () => null,
+      page: tourPage,
+      // The full tutorial is the eight tabs. The two pages a tab opens
+      // are reached from the menu while one of them is showing.
+      pages: () => [...VIEWS],
+      label: (page) => (page === 'client' ? 'This client' : page === 'vaultClient' ? 'This Vault'
+        : q(`.pt-sidebar [data-nav="${page}"]`)?.textContent?.trim() || page),
+      go: (page) => { location.hash = `#/${tourViewOf(page)}`; },
+      // Playbooks and the Vault fetch what they show when first opened.
+      busy: (page) => qq(`[data-view="${tourViewOf(page)}"] .pt-pb-none, [data-view="${tourViewOf(page)}"] .pt-empty`)
+        .some((n) => /Loading/.test(n.textContent ?? '')),
+      // One client's Vault has views. A step that lives in one is
+      // shown in it, and the view is put back afterwards.
+      sides: {
+        current: (page) => (page === 'vaultClient' ? VAULT_ONE?.tourView() ?? null : null),
+        has: (page, side) => page === 'vaultClient' && !!VAULT_ONE?.tourHasView(side),
+        set: (page, side) => { if (page === 'vaultClient') VAULT_ONE?.tourSetView(side); },
+        label: (side) => TOUR_SIDES[side] ?? side,
+      },
+      record: mine ? (event) => {
+        void fetch('/portal/hq/tour', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(event),
+          credentials: 'same-origin',
+          keepalive: true,
+        }).catch(() => { /* a tutorial that was not recorded is not an error to show */ });
+      } : null,
+      seen: mine?.seen ?? [],
+      toast,
+    });
+    TOUR.watch();
+    wireTourMenu(!!mine);
+    if (!mine || mine.prompted) return;
+    const key = 'bp.tour.asked.hq';
+    try { if (localStorage.getItem(key) === '1') return; } catch { /* private mode */ }
+    // Only on a tab, never on top of a page a link opened.
+    if (currentParam()) return;
+    window.setTimeout(() => {
+      if (!TOUR || TOUR.active() || q('[data-drawer]:not([hidden])') || q('[data-sheet]:not([hidden])')) return;
+      try { localStorage.setItem(key, '1'); } catch { /* private mode */ }
+      TOUR.prompt();
+    }, 700);
+  }
+
+  function wireTourMenu(recorded: boolean) {
+    const wrap = q('[data-tour-wrap]');
+    const open = q<HTMLButtonElement>('[data-tour-open]');
+    const list = q('[data-tour-list]');
+    const tour = TOUR;
+    if (!wrap || !open || !list || !tour) return;
+    const words = TOUR_WORDS.hq;
+    const shut = () => { list.hidden = true; open.setAttribute('aria-expanded', 'false'); };
+    const fill = () => {
+      clear(list);
+      const item = (text: string, ic: string, mark: string, go: () => void, dot = false) => {
+        const b = el('button', 'pt-menu-item');
+        b.type = 'button';
+        b.setAttribute('role', 'menuitem');
+        b.dataset.tourMenu = mark;
+        b.appendChild(icon(ic));
+        b.appendChild(el('span', undefined, text));
+        if (dot) {
+          const d = el('span', 'pt-menu-dot');
+          d.dataset.tourNew = '1';
+          b.append(d, el('span', 'pt-visually-hidden', ' (new)'));
+        }
+        b.addEventListener('click', () => { shut(); open.focus(); go(); });
+        list.appendChild(b);
+      };
+      // The dot: a step on this page this person has never been shown.
+      item(words.menuPage, 'info', 'page', () => tour.startPage(), recorded && tour.unseenHere() > 0);
+      item(words.menuFull, 'play', 'full', () => tour.startFull());
+    };
+    open.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (!list.hidden) { shut(); return; }
+      closeMenus();
+      fill();
+      list.hidden = false;
+      open.setAttribute('aria-expanded', 'true');
+    });
+    document.addEventListener('click', (e) => {
+      if (!(e.target as Element | null)?.closest('[data-tour-wrap]')) shut();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !list.hidden) { shut(); open.focus(); }
+    });
+    show(wrap, true);
+  }
+
   /* ── boot ────────────────────────────────────────────────────── */
 
   async function boot() {
@@ -4696,6 +4945,7 @@ const NAV = [
 
     window.addEventListener('hashchange', route);
     route();
+    startTour();
   }
 
   void boot();

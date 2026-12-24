@@ -15,7 +15,7 @@
 
 import { monthLabel, shortDay } from '../data/portal-content';
 import { monthsAfter, type SyncPlan, type SyncRow, type SyncUntouched } from '../data/playbook-sync';
-import { clear, el } from './portal-dom';
+import { clear, el, tourSlot } from './portal-dom';
 import { openSheet, sheetSubmit } from './portal-sheet';
 
 export interface Answer { ok: boolean; status: number; json: Record<string, any> | null }
@@ -67,6 +67,7 @@ const GROUP_LABEL: Record<string, string> = {
 export function syncBanner(host: SyncHost, clients: () => Array<{ pageId: string; name: string }>): HTMLElement {
   const box = el('section', 'pt-sync-banner');
   box.dataset.syncBanner = '1';
+  box.dataset.tour = 'hq.playbooks.review';
   box.hidden = true;
   void (async () => {
     const res = await host.send('POST', URL, { action: 'status' });
@@ -88,6 +89,7 @@ export function syncBanner(host: SyncHost, clients: () => Array<{ pageId: string
       const names = changed.slice(0, 3).map((c) => `${c.title} (${c.what})`).join(' · ');
       text.appendChild(el('span', undefined, `${plural(changed.length, 'playbook step')} changed since ${when(String(j.record?.at ?? ''))}: ${names}${changed.length > 3 ? ' …' : ''}`));
     }
+    text.querySelector('strong')?.appendChild(tourSlot('hq.playbooks.review'));
     const go = el('button', 'pt-btn pt-btn-primary', 'Review') as HTMLButtonElement;
     go.type = 'button';
     go.dataset.syncReview = '1';
@@ -116,7 +118,8 @@ export function openSyncReview(
     const cancel = el('button', 'pt-btn', 'Close') as HTMLButtonElement;
     cancel.type = 'button';
     cancel.addEventListener('click', close);
-    go.parentElement?.prepend(cancel, future);
+    future.dataset.tour = 'hq.sync.future';
+    go.parentElement?.prepend(cancel, future, tourSlot('hq.sync.future'));
 
     let plan: Preview | null = null;
     let ticked = new Set<string>();
@@ -273,6 +276,7 @@ export function openSyncReview(
         b.disabled = busy;
         b.addEventListener('click', () => fn(b));
         bar.append(b, document.createTextNode(' '));
+        if (key === 'syncUndo') { b.dataset.tour = 'hq.sync.undo'; bar.append(tourSlot('hq.sync.undo'), document.createTextNode(' ')); }
       };
       if (last.state === 'running') btn('Resume', 'syncResume', () => { void run('run', last); });
       if (last.state === 'done' || last.state === 'undoing') btn(last.state === 'undoing' ? 'Resume the undo' : 'Undo last sync', 'syncUndo', () => { void run('undo', last); });
@@ -407,13 +411,13 @@ export function openSyncReview(
           res.appendChild(el('p', 'pt-pb-warn', `${plural(sum.failed.length, 'row')} could not be written and were left as they were: ${sum.failed.slice(0, 8).join(' · ')}`));
         }
         const undo = el('button', 'pt-btn', 'Undo last sync') as HTMLButtonElement;
-        undo.type = 'button'; undo.dataset.syncUndo = '1';
+        undo.type = 'button'; undo.dataset.syncUndo = '1'; undo.dataset.tour = 'hq.sync.undo';
         undo.addEventListener('click', () => { void run('undo', sum); });
         const log = el('button', 'pt-btn', 'Every row it changed') as HTMLButtonElement;
         log.type = 'button'; log.dataset.syncLog = '1';
         log.addEventListener('click', () => { void showLog(sum.id); });
         const acts = el('div', 'pt-sync-acts');
-        acts.append(undo, log);
+        acts.append(undo, tourSlot('hq.sync.undo'), log);
         res.appendChild(acts);
       }
       const back = el('button', 'pt-count-quiet', 'Back to the review') as HTMLButtonElement;

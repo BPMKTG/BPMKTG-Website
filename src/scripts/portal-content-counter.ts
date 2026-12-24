@@ -239,7 +239,8 @@ export function createCounter(host: CounterHost): (view: ContentViewApi) => HTML
           add.type = 'button';
           add.append(icon('plus'), el('span', undefined, 'Add a piece'));
           add.addEventListener('click', () => addSheet(group, month));
-          note.appendChild(add);
+          add.dataset.tour = 'hq.content.addPiece';
+          note.append(add, tourSlot('hq.content.addPiece'));
         }
       } else if (c.state === 'over') {
         // The number is the way in: it opens exactly that many
@@ -250,7 +251,8 @@ export function createCounter(host: CounterHost): (view: ContentViewApi) => HTML
           over.dataset.trim = '1';
           over.title = 'See suggested trims';
           over.addEventListener('click', () => host.trim!(group, month));
-          note.appendChild(over);
+          over.dataset.tour = 'hq.content.trim';
+          note.append(over, tourSlot('hq.content.trim'));
         } else {
           note.appendChild(el('span', 'pt-count-flag', `${c.over} over, trim or move`));
         }
@@ -270,7 +272,8 @@ export function createCounter(host: CounterHost): (view: ContentViewApi) => HTML
         make.dataset.createMissing = '1';
         make.title = 'Make a Content Pipeline row for every step we post that has none';
         make.addEventListener('click', () => host.createMissing!(group, month));
-        note.appendChild(make);
+        make.dataset.tour = 'hq.content.missing';
+        note.append(make, tourSlot('hq.content.missing'));
       }
       head.appendChild(note);
     }
