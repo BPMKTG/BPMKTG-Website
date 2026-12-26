@@ -64,7 +64,11 @@ const total = intakeSteps.length;
 
           <div class="intake-rows">
             {step.fields.map(f => (
-              <div class:list={['intake-field', `is-${f.width ?? 'full'}`]}>
+              <div
+                class:list={['intake-field', `is-${f.width ?? 'full'}`]}
+                data-show-when={f.showWhen?.prop}
+                data-show-equals={f.showWhen?.equals}
+              >
                 {f.input === 'multiselect' ? (
                   <fieldset class="intake-checks" data-group={f.prop} data-required={f.required ? "true" : undefined}>
                     <legend class="intake-label">
@@ -320,6 +324,20 @@ const total = intakeSteps.length;
       }
     }
 
+    // ── follow-up questions ───────────────────────────────────────
+    // A field that is asked only after a particular answer. Shown by
+    // script, so a browser without it sees every question.
+    const followUps = Array.from(form.querySelectorAll<HTMLElement>('[data-show-when]'));
+    const syncFollowUps = () => {
+      followUps.forEach((box) => {
+        const source = form.elements.namedItem(box.dataset.showWhen ?? '');
+        const value = source instanceof HTMLSelectElement || source instanceof HTMLInputElement ? source.value : '';
+        box.hidden = value !== box.dataset.showEquals;
+      });
+    };
+    syncFollowUps();
+    form.addEventListener('change', syncFollowUps);
+
     next?.addEventListener('click', () => go(current + 1));
     back?.addEventListener('click', () => go(current - 1, false));
 
@@ -402,6 +420,7 @@ const total = intakeSteps.length;
     form.querySelector('[data-retry]')?.addEventListener('click', () => send());
 
     restore();
+    syncFollowUps();
     render();
   };
 
@@ -572,6 +591,7 @@ const total = intakeSteps.length;
     margin-top: 1.5rem;
   }
   .intake-field { min-width: 0; display: flex; flex-direction: column; gap: 0.4rem; }
+  .intake-field[hidden] { display: none; }
   .intake-field.is-full { grid-column: 1 / -1; }
 
   .intake-label {

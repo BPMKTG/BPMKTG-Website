@@ -360,6 +360,7 @@ const NAV = [
     type PortalContentSchema,
     type ReviewAction,
   } from '../../data/portal-content';
+  import { FOOTAGE_STORAGE, FOOTAGE_OTHER_MAX } from '../../data/footage-storage';
   import { isFollowRate, perThousand, formatFollowRate, withFollowRates, type WithFollowRates } from '../../data/follow-rate';
   import {
     compactNumber,
@@ -4741,6 +4742,10 @@ const NAV = [
     ];
     const live = defs.filter(([url]) => !!url);
 
+    // Asked once, of a client who has not said. Above everything
+    // else on the tab, and above the empty state too.
+    if (!c.footageStorage) root.appendChild(footageCard(c));
+
     if (!live.length && !BRIEF) {
       const e = el('div', 'pt-empty');
       const ic = el('div', 'pt-empty-icon');
@@ -4775,6 +4780,80 @@ const NAV = [
     }
     root.appendChild(grid);
     appendBrief(root);
+  }
+
+  /**
+   * "Where do you keep your footage?", asked once.
+   *
+   * Three choices and, for Other, the service's name. Saved to the
+   * Clients row and never asked again. One of us looking at a
+   * client's portal sees the card and can press it, and nothing is
+   * saved: the answer is the client's to give.
+   */
+  function footageCard(c: PortalPayload['client']): HTMLElement {
+    const card = el('section', 'pt-card pt-ask');
+    card.dataset.tour = 'files.storage';
+    const head = el('div', 'pt-ask-head');
+    head.append(el('h3', 'pt-ask-title', 'Where do you keep your footage?'), tourSlot('files.storage'));
+    card.append(head, el('p', 'pt-ask-sub', 'One quick question, so we can build your setup around it.'));
+
+    let picked = '';
+    const row = el('div', 'pt-ask-choices');
+    row.setAttribute('role', 'group');
+    row.setAttribute('aria-label', 'Where you keep your footage');
+    const other = el('input', 'pt-ask-other') as HTMLInputElement;
+    other.type = 'text';
+    other.maxLength = FOOTAGE_OTHER_MAX;
+    other.placeholder = 'Which service?';
+    other.setAttribute('aria-label', 'Which service?');
+    other.hidden = true;
+    const save = el('button', 'pt-btn pt-btn-primary', 'Save') as HTMLButtonElement;
+    save.type = 'button';
+    save.disabled = true;
+    const sync = () => {
+      for (const b of Array.from(row.children)) b.setAttribute('aria-pressed', String((b as HTMLElement).dataset.value === picked));
+      other.hidden = picked !== 'Other';
+      save.disabled = !picked || (picked === 'Other' && !other.value.trim());
+    };
+    for (const name of FOOTAGE_STORAGE) {
+      const b = el('button', 'pt-ask-choice', name) as HTMLButtonElement;
+      b.type = 'button';
+      b.dataset.value = name;
+      b.setAttribute('aria-pressed', 'false');
+      b.addEventListener('click', () => { picked = name; sync(); if (name === 'Other') other.focus(); });
+      row.appendChild(b);
+    }
+    other.addEventListener('input', sync);
+    const foot = el('div', 'pt-ask-foot');
+    foot.append(other, save);
+    card.append(row, foot);
+
+    save.addEventListener('click', async () => {
+      save.disabled = true;
+      try {
+        const res = await fetch(`/portal/${encodeURIComponent(SLUG)}/footage`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'same-origin',
+          body: JSON.stringify({ storage: picked, other: other.value }),
+        });
+        if (!res.ok) throw new Error(String(res.status));
+        const out = await res.json() as { ok?: boolean; saved?: boolean; preview?: boolean; storage?: string };
+        if (!out.ok) throw new Error('refused');
+        if (out.preview) {
+          toast('Preview only. Nothing was saved.');
+          sync();
+          return;
+        }
+        c.footageStorage = out.storage ?? picked;
+        card.remove();
+        toast('Thanks. Saved.');
+      } catch {
+        toast('That did not save. Please try again.', true);
+        sync();
+      }
+    });
+    return card;
   }
 
   /**

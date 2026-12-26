@@ -318,6 +318,7 @@ function shapeClient(page: any): ClientRecord {
       goalInstagramFollowers: readNumber(p[CLIENT_FIELDS[12]]),
       goalSongsAt10k: readNumber(p[CLIENT_FIELDS[13]]),
       goalShowsPerMonth: readNumber(p[CLIENT_FIELDS[14]]),
+      ...(readSelect(p[CLIENT_FIELDS[16]]) ? { footageStorage: readSelect(p[CLIENT_FIELDS[16]]) as string } : {}),
     },
   };
 }

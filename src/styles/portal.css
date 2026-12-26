@@ -4865,3 +4865,25 @@ div.pt-pb-step-editing { border: 1px solid var(--pt-line); border-radius: var(--
 
 /* A posted piece's own numbers. */
 .pt-ccard-rate { font-weight: 600; color: var(--pt-ink-2); }
+
+/* Files: the one-time question. */
+.pt-ask { display: flex; flex-direction: column; gap: var(--pt-3); padding: var(--pt-5); margin-bottom: var(--pt-4); }
+.pt-ask-head { display: flex; align-items: center; gap: var(--pt-2); }
+.pt-ask-title { margin: 0; font-size: 1rem; }
+.pt-ask-sub { margin: 0; color: var(--pt-muted); font-size: .86rem; }
+.pt-ask-choices { display: flex; flex-wrap: wrap; gap: var(--pt-2); }
+.pt-ask-choice {
+  min-height: 44px; padding: 8px 16px; border-radius: 999px;
+  border: 1px solid var(--pt-line-strong); background: var(--pt-surface);
+  color: var(--pt-ink-2); font: inherit; font-weight: 600; cursor: pointer;
+}
+.pt-ask-choice[aria-pressed='true'] { background: var(--pt-navy); border-color: var(--pt-navy); color: #fff; }
+.pt-ask-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pt-2); }
+.pt-ask-other {
+  flex: 1 1 200px; min-width: 0; min-height: 44px; padding: 8px 12px; font: inherit; font-size: 16px;
+  border: 1px solid var(--pt-line-strong); border-radius: var(--pt-r-sm, 8px); background: var(--pt-surface); color: var(--pt-ink);
+}
+.pt-ask-other[hidden] { display: none; }
+.hq-footage { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: var(--pt-3) 0 0; font-size: .86rem; }
+.hq-footage-label { color: var(--pt-muted); }
+.hq-footage-value { font-weight: 600; color: var(--pt-ink); }

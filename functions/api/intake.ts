@@ -91,6 +91,9 @@ export function buildProperties(fields: Record<string, unknown>, form: IntakeFor
 
   for (const def of fieldsOf(form) as IntakeField[]) {
     const raw = fields[def.prop];
+    // A follow-up question counts only while the answer it follows is
+    // the one that asks for it.
+    if (def.showWhen && String(fields[def.showWhen.prop] ?? '').trim() !== def.showWhen.equals) continue;
 
     if (def.notion === 'multi_select') {
       const allowed = new Set(def.options ?? []);
@@ -216,16 +219,27 @@ export function formForClient(page: any | null): IntakeForm {
 /**
  * The Clients fields a form fills in, as a Notion patch: only the
  * ones that are EMPTY on the row. What we have typed is never
- * overwritten by what a client typed. Urls only, today.
+ * overwritten by what a client typed. Links, selects and text.
  */
 export function clientFill(form: IntakeForm, page: any, properties: Json): Json {
   const out: Json = {};
   const p = page?.properties ?? {};
   for (const map of form.toClients ?? []) {
     const have = p[map.client];
-    if (!have || have.type !== 'url' || have.url) continue;
-    const from = properties[map.from] as { url?: string } | undefined;
-    if (from?.url) out[map.client] = { url: from.url };
+    if (!have) continue;
+    const from = properties[map.from] as
+      { url?: string; select?: { name?: string }; rich_text?: unknown[] } | undefined;
+    if (have.type === 'url') {
+      if (!have.url && from?.url) out[map.client] = { url: from.url };
+    } else if (have.type === 'select') {
+      if (!have.select && from?.select?.name) out[map.client] = { select: { name: from.select.name } };
+    } else if (have.type === 'rich_text') {
+      if (!(have.rich_text ?? []).length && from?.rich_text?.length) out[map.client] = { rich_text: from.rich_text };
+    }
+  }
+  // A field that only makes sense beside another goes only with it.
+  for (const map of form.toClients ?? []) {
+    if (map.with && !(map.with in out)) delete out[map.client];
   }
   return out;
 }

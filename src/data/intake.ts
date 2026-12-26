@@ -33,6 +33,10 @@ export interface IntakeField {
   placeholder?: string;
   help?: string;
   width?: 'full' | 'half';
+  /** Asked only while another answer on the form is this value. The
+   *  server drops the answer otherwise, so a name typed and then
+   *  abandoned is not saved. */
+  showWhen?: { prop: string; equals: string };
 }
 
 /** One platform's instructions on the access step. */
@@ -120,6 +124,15 @@ export const intakeSteps: IntakeStep[] = [
         options: ['Live show footage', 'Studio and production', 'Behind the scenes', 'Photos', 'Talking to camera', 'Old social content', 'None yet'],
       },
       { prop: 'Link to your footage folder', label: 'Link to your footage folder', input: 'url', notion: 'url', placeholder: 'Drive, Dropbox, anything we can open', help: 'Set it to anyone-with-the-link before you paste it.' },
+      {
+        prop: 'Where do you keep your footage?', label: 'Where do you keep your footage?', input: 'select', notion: 'select',
+        width: 'half', options: ['Google Drive', 'Dropbox', 'Other'],
+      },
+      {
+        prop: 'Other storage service', label: 'Which service?', input: 'text', notion: 'rich_text',
+        width: 'half', placeholder: 'The name of the service',
+        showWhen: { prop: 'Where do you keep your footage?', equals: 'Other' },
+      },
       {
         prop: 'Who films your shows right now?', label: 'Who films your shows right now?', input: 'select', notion: 'select',
         options: ['Nobody', 'Me on my phone', 'Friend or crew member', 'Hired photographer or videographer', 'Venue'],

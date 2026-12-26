@@ -42,6 +42,9 @@ export const CLIENT_FIELDS = [
   // config; what reaches the browser is the config's id, and only for
   // a client that is not an artist.
   'Client Type',
+  // Where they keep their footage. Sent so the portal knows whether
+  // it still has to ask; the name of an "Other" service is not sent.
+  'Footage Storage',
 ] as const;
 
 /** Named purely so a test can assert they never appear in output.
@@ -1170,6 +1173,9 @@ export interface PortalClient {
   goalInstagramFollowers: number | null;
   goalSongsAt10k: number | null;
   goalShowsPerMonth: number | null;
+  /** Where they keep their footage, once they have said. Absent
+   *  until then, which is when the Files tab asks. */
+  footageStorage?: string;
   /** The client type's id (see src/data/client-types.ts). Absent on
    *  an artist, which is every payload from before types existed. */
   type?: string;

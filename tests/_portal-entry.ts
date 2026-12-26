@@ -7,6 +7,7 @@
 export * from '../src/data/portal';
 export * from '../src/data/portal-content';
 export * from '../src/data/follow-rate';
+export * from '../src/data/footage-storage';
 export * from '../src/data/portal-labels';
 export * from '../src/server/portal-auth';
 export * from '../src/server/portal-login';

@@ -236,7 +236,26 @@ is('fill: the gym form fills an empty Instagram and TikTok', clientFill(gymForm,
 is('fill: never over what is already on the row', clientFill(gymForm, clientPage('Cheer Gym', { instagram: 'https://instagram.com/ours' }), { Instagram: { url: 'https://instagram.com/r' }, TikTok: { url: 'https://tiktok.com/@r' } }),
    { TikTok: { url: 'https://tiktok.com/@r' } });
 is('fill: nothing answered is nothing filled', clientFill(gymForm, clientPage('Cheer Gym'), {}), {});
-is('fill: the artist form writes nothing to the Clients row, as it never has', clientFill(artistForm, clientPage(null), { Instagram: { url: 'https://instagram.com/a' } }), {});
+is('fill: the artist form still fills no link on the Clients row', clientFill(artistForm, clientPage(null), { Instagram: { url: 'https://instagram.com/a' } }), {});
+
+// ── where they keep their footage ───────────────────────────────
+const storagePage = (select = null, other = []) => ({ id: 'c1', properties: {
+  'Footage Storage': { type: 'select', select }, 'Footage Storage (Other)': { type: 'rich_text', rich_text: other } } });
+const viaOther = buildProperties({ 'Where do you keep your footage?': 'Other', 'Other storage service': ' Frame.io ' });
+is('footage: the answer and the named service are both written to the intake row',
+   [viaOther['Where do you keep your footage?'], viaOther['Other storage service'].rich_text[0].text.content],
+   [{ select: { name: 'Other' } }, 'Frame.io']);
+is('footage: a service typed and then abandoned for Dropbox is not saved',
+   Object.keys(buildProperties({ 'Where do you keep your footage?': 'Dropbox', 'Other storage service': 'Frame.io' })),
+   ['Where do you keep your footage?']);
+is('footage: an answer that is not one of the three is not written', 'Where do you keep your footage?' in buildProperties({ 'Where do you keep your footage?': 'iCloud' }), false);
+is('footage: it is not a required question', missingRequired({ 'Where do you keep your footage?': '' }).includes('Where do you keep your footage?'), false);
+is('footage: copied to an empty Clients row, service name with it',
+   clientFill(artistForm, storagePage(), viaOther),
+   { 'Footage Storage': { select: { name: 'Other' } }, 'Footage Storage (Other)': { rich_text: viaOther['Other storage service'].rich_text } });
+is('footage: never over an answer already on the Clients row, and the service name does not go alone',
+   clientFill(artistForm, storagePage({ name: 'Dropbox' }), viaOther), {});
+is('footage: a Clients table without the fields is left alone', clientFill(artistForm, clientPage(null), viaOther), {});
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

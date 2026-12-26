@@ -804,6 +804,15 @@ const NAV = [
       for (const a of any) row.appendChild(a);
       body.appendChild(row);
     }
+    // Where they keep their footage, once they have told us: on the
+    // intake form, or on their Files tab.
+    if (c.footage) {
+      const line = el('p', 'hq-footage');
+      line.dataset.tour = 'hq.client.footage';
+      line.append(el('span', 'hq-footage-label', 'Footage kept in'), el('span', 'hq-footage-value', c.footage),
+        tourSlot('hq.client.footage'));
+      body.appendChild(line);
+    }
     body.appendChild(briefControl(c));
     return card;
   }

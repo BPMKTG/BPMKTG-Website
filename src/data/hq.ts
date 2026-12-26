@@ -788,6 +788,8 @@ export interface FactStep extends RowStep {
 /** A client as the Clients tab reads one: the Today fields plus the
  *  commercial columns a card shows. */
 export interface CardClient extends RowClient {
+  /** Where they keep their footage, once they have said. */
+  footage?: string;
   tier?: string | null;
   monthlyRate?: number | null;
   fullRate?: number | null;

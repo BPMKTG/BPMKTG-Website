@@ -246,6 +246,8 @@ export const TOUR_STEPS: TourStep[] = [
     'Your shared folder with Blueprint: the footage you send in and the finished content that comes back.'),
   c('files', 'files.vault', 'Content Vault',
     'A shortcut to your Vault, where every photo and clip is sorted and searchable.'),
+  i('files', 'files.storage', 'Where your footage lives',
+    'Tell Blueprint where you keep your footage, so your setup can be built around it.'),
   c('files', 'files.roadmap', 'Your roadmap',
     'The plan for your term with Blueprint and where it is heading.'),
   /* ── info icons only: not steps of the walkthrough ─────────── */
@@ -585,6 +587,8 @@ export const TOUR_STEPS: TourStep[] = [
   /* HQ, added after the words were written on 15 Dec 2026. */
   hi('calendar', 'hq.drawer.deleteMoment', 'Placeholder: Delete moment',
     ph('What deleting a moment removes and what it keeps.')),
+  hi('client', 'hq.client.footage', 'Placeholder: Footage kept in',
+    'Placeholder: where this client keeps their footage, as they answered at intake or on their Files tab.'),
   hi('today', 'hq.today.clientDeleted', 'Placeholder: Client deleted a moment',
     ph('What this notice means and what Got it does.')),
 ];

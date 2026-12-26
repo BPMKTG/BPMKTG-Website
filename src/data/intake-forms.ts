@@ -38,9 +38,15 @@ export interface IntakeForm {
    * Clients fields this form fills in, and the answer each comes
    * from. Only ever into a field that is EMPTY on the Clients row: an
    * intake never overwrites what we have typed. Absent means the form
-   * writes nothing to Clients, which is the artist form.
+   * writes nothing to Clients.
    */
-  toClients?: ReadonlyArray<{ client: string; from: string }>;
+  toClients?: ReadonlyArray<{
+    client: string;
+    from: string;
+    /** Filled only when this other Clients field is filled by the same
+     *  submission, so the two cannot disagree. */
+    with?: string;
+  }>;
 }
 
 export const ARTIST_FORM: IntakeForm = {
@@ -55,6 +61,10 @@ export const ARTIST_FORM: IntakeForm = {
     body: "We'll review everything and come to our kickoff call with your audit ready.",
   },
   noun: 'an artist',
+  toClients: [
+    { client: 'Footage Storage', from: 'Where do you keep your footage?' },
+    { client: 'Footage Storage (Other)', from: 'Other storage service', with: 'Footage Storage' },
+  ],
 };
 
 export const CHEER_GYM_FORM: IntakeForm = {

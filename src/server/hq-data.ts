@@ -23,6 +23,7 @@
    without going through it.
    ────────────────────────────────────────────────────────────── */
 
+import { FOOTAGE_FIELD, FOOTAGE_OTHER_FIELD, footageLine } from '../data/footage-storage';
 import { postStats, type PostStats } from '../data/follow-rate';
 import { clientType } from '../data/client-types';
 import { resolveDeliveries, type Delivery } from '../data/deliveries';
@@ -104,6 +105,9 @@ export interface HqClient {
   instagram: string | null;
   tiktok: string | null;
   brandBriefPdf: string | null;
+  /** Where the client keeps their footage, in their words. Absent
+   *  until they have answered. */
+  footage?: string;
   /** The `Playbook Audit` pointer as typed, or null. */
   playbookAudit: string | null;
   /** The client type's id (src/data/client-types.ts). Absent on an
@@ -302,6 +306,8 @@ function shapeClient(page: any): HqClient {
     instagram: readUrl(p['Instagram']),
     tiktok: readUrl(p['TikTok']),
     brandBriefPdf: readUrl(p['Brand Brief PDF']),
+    ...(footageLine(readSelect(p[FOOTAGE_FIELD]), readText(p[FOOTAGE_OTHER_FIELD]))
+      ? { footage: footageLine(readSelect(p[FOOTAGE_FIELD]), readText(p[FOOTAGE_OTHER_FIELD])) as string } : {}),
     playbookAudit: typeof p['Playbook Audit']?.url === 'string' && p['Playbook Audit'].url.trim()
       ? p['Playbook Audit'].url.trim() : null,
     // Said only for a client that is not an artist, so the payload for
