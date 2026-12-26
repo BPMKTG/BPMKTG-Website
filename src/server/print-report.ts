@@ -32,6 +32,7 @@ import {
   monthLabel,
   monthRange,
   nextMonthMoments,
+  followRateLine,
   platformTable,
   postLine,
   releaseBlock,
@@ -325,6 +326,7 @@ function platforms(input: ReportInput, month: string): string {
   }
 
   const first = monthShortOf(month);
+  const rates = followRateLine(input.snapshot.metrics);
   const body = groups.map((g) => {
     const head = `<tr class="grp"><td colspan="5">${esc(g.name)}</td></tr>`;
     const rows = g.rows.map((r) => `<tr>
@@ -338,7 +340,7 @@ function platforms(input: ReportInput, month: string): string {
 <div class="row row--end">
   ${sectionHead('04 · Platform by platform', 'The full numbers')}
   <div class="note--sm" style="text-align:right">28-day windows from each platform's analytics<br>
-  Change is against last month${input.previous ? '' : ', which the baseline month does not have'}</div>
+  Change is against last month${input.previous ? '' : ', which the baseline month does not have'}${rates ? `<br>${esc(rates)}` : ''}</div>
 </div>
 <table class="t-num">
   <thead><tr><th>Metric</th><th>${esc(first)}</th><th>Last month</th><th>Baseline</th><th>Change</th></tr></thead>

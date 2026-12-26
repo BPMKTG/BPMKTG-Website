@@ -17,6 +17,7 @@
 // Nothing here talks to Notion or reads a secret.
 // ─────────────────────────────────────────────────────────────
 
+import type { PostStats } from './follow-rate';
 import { parseNotionDate, type MomentRef } from './portal';
 import type { ItemPreview } from './preview';
 import type { SlideView } from './slides';
@@ -512,6 +513,9 @@ export interface PortalContentItem {
   /** This item has a slide list: it is a carousel or a story sequence
    *  made of several files. Read from Notion, and all it says is that
    *  there is a list to ask for. See src/data/slides.ts. */
+  /** Views and follows on the post itself. Only on a posted piece
+   *  that has both. */
+  stats?: PostStats;
   multi?: true;
   /** The slides, in order. Present only on an item that has some. */
   slides?: SlideView[];

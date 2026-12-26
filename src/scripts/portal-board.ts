@@ -30,6 +30,7 @@
    server asks canDrop again.
    ────────────────────────────────────────────────────────────── */
 
+import { postRateText } from '../data/portal-labels';
 import {
   canClientMove,
   canDrop,
@@ -181,6 +182,10 @@ export function createBoard(host: BoardHost): Board {
     if (day && !(move?.text ?? '').includes(day)) {
       meta.appendChild(el('span', 'pt-ccard-day pt-num', day));
     }
+    // Once it is out and has its numbers: how far it went, and how
+    // many followers it brought for every thousand views.
+    const rate = postRateText(c.stats);
+    if (rate) { const r = el('span', 'pt-ccard-rate pt-num', rate); r.dataset.postRate = '1'; meta.appendChild(r); }
     open.appendChild(meta);
 
     // Which campaign it is for, and who puts it up. One row, so a card

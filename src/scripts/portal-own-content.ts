@@ -22,6 +22,7 @@
    over the rows the client posts that belong to no campaign.
    ────────────────────────────────────────────────────────────── */
 
+import { postRateText } from '../data/portal-labels';
 import { parseNotionDate } from '../data/portal';
 import {
   canDropOwn,
@@ -628,6 +629,8 @@ export function createOwnContent(host: OwnContentHost): OwnContent {
       if (c.bucket) meta.appendChild(el('span', `pt-bchip pt-nc-${bucketColor(c.bucket)}`, c.bucket));
       if (c.postDate) meta.appendChild(el('span', undefined, fmtDateShort(c.postDate)));
       if (c.platforms.length) meta.appendChild(el('span', undefined, c.platforms.join(' · ')));
+      const rate = postRateText(c.stats);
+      if (rate) { const r = el('span', 'pt-ccard-rate pt-num', rate); r.dataset.postRate = '1'; meta.appendChild(r); }
       open.appendChild(meta);
       row.appendChild(open);
       if (c.postLink) {

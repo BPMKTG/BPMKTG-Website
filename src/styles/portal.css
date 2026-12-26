@@ -4862,3 +4862,6 @@ div.pt-pb-step-editing { border: 1px solid var(--pt-line); border-radius: var(--
   .pt-sheet-foot:has(> [data-sync-future]) { flex-wrap: wrap; }
   .pt-sheet-foot:has(> [data-sync-future]) > .pt-btn-primary { flex: 1 0 100%; }
 }
+
+/* A posted piece's own numbers. */
+.pt-ccard-rate { font-weight: 600; color: var(--pt-ink-2); }

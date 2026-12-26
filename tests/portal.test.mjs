@@ -7139,6 +7139,49 @@ section('Pictures · shown whole or not at all');
      [add.includes('readTodoPatch(ctx.body, true)'), add.includes('todoParty(ctx.viewer.role)')], [true, true]);
 }
 
+/* ── followers per 1K views ────────────────────────────────────── */
+{
+  const T = await import('../.tmp-portal-lib.mjs');
+  const nov = {
+    'Instagram · Views (28d)': 53300, 'Instagram · Net Follows (28d)': 35,
+    'TikTok · Views (28d)': 23200, 'TikTok · Net Follows (28d)': -27,
+    'Facebook · Views (28d)': 34400, 'Facebook · Net Follows (28d)': 11,
+    'YouTube · Views (28d)': 17, 'Instagram · Followers': 3154,
+  };
+  const r = T.followRates(nov);
+  is('rate: Sean Comma, November 2026, all net: Instagram 0.66, TikTok −1.16, Facebook 0.32',
+     r.map((x) => [x.platform, T.formatFollowRate(x.value), x.net]),
+     [['Instagram', '0.66', true], ['TikTok', '\u22121.16', true], ['Facebook', '0.32', true]]);
+  is('rate: a net loss stays below zero, and is never rounded up to nothing',
+     [r[1].value < 0, T.formatFollowRate(-0.004), T.formatFollowRate(-0.006)], [true, '0.00', '\u22120.01']);
+  const gross = T.followRate({ ...nov, 'Instagram · Follows (28d)': 98 }, 'Instagram');
+  is('rate: follows before unfollows is used when it has a value, and is not called net',
+     [T.formatFollowRate(gross.value), gross.net], ['1.84', false]);
+  is('rate: no views, no follows figure, or nothing to divide by is a dash, not a zero',
+     [T.followRate({ 'Instagram · Views (28d)': 500 }, 'Instagram').value,
+      T.followRate({ 'Instagram · Net Follows (28d)': 5 }, 'Instagram').value,
+      T.followRate({ 'Instagram · Views (28d)': 0, 'Instagram · Net Follows (28d)': 5 }, 'Instagram').value], [null, null, null]);
+  is('rate: a platform with neither has no card, and platforms are never blended',
+     [T.followRate({ 'Instagram · Followers': 10 }, 'Instagram'), T.followRates(nov).length, T.followRate(nov, 'YouTube')?.value ?? null], [null, 3, null]);
+  const snap = { date: '2026-11-30', metrics: nov };
+  const w = T.withFollowRates(snap);
+  is('rate: it is added on a copy, so Home and the goal tracker read the snapshot as it came',
+     [Object.keys(snap.metrics).length, w.metrics['Instagram · Followers per 1K views'].toFixed(2), w.rateNet.length, w.rateDash,
+      'Instagram · Followers per 1K views' in snap.metrics], [8, '0.66', 3, [], false]);
+  is('rate: a platform with views and no follows is listed as a dash',
+     T.withFollowRates({ metrics: { 'TikTok · Views (28d)': 9 } }).rateDash, ['TikTok · Followers per 1K views']);
+  is('rate: it is a metric a client may see, named like the rest',
+     [T.isMetricProp(T.followRateName('TikTok')), T.isFollowRate('TikTok · Followers per 1K views'), T.isFollowRate('TikTok · Followers')], [true, true, false]);
+  is('rate: one post says nothing until it is posted and has both numbers',
+     [T.postStats('Posted', 5824, 12), T.postStats('Posted', 5824, null), T.postStats('Posted', null, 3), T.postStats('Scheduled', 100, 3), T.postStats('Posted', 0, 3)],
+     [{ stats: { views: 5824, follows: 12 } }, {}, {}, {}, {}]);
+  const { readFileSync } = await import('node:fs');
+  const page = readFileSync(new URL('../src/pages/portal/index.astro', import.meta.url), 'utf8');
+  const home = page.slice(page.indexOf('/* KPI strip */'), page.indexOf('/* two columns: to-dos + coming up */'));
+  is('rate: Reports works it out on its own copy, and Home’s four cards never see it',
+     [page.includes('}).map(withFollowRates);'), /followRate|withFollowRates/.test(home)], [true, false]);
+}
+
 /* ── the tutorial ──────────────────────────────────────────────── */
 {
   const T = await import('../.tmp-portal-lib.mjs');
@@ -7165,10 +7208,10 @@ section('Pictures · shown whole or not at all');
      T.tourInfoSteps('client', 'artist').filter((s) => !s.infoOnly).map((s) => s.id),
      ['home.term', 'home.goals', 'home.kpis', 'home.todos', 'home.comingUp', 'content.review', 'content.counter',
       'playbooks.audit', 'playbooks.requests', 'reports.documents', 'reports.headline', 'reports.growthScore', 'reports.platforms']);
-  is('tutorial: 34 features have an "i" and no step, and none of them is in a walkthrough',
+  is('tutorial: 35 features have an "i" and no step, and none of them is in a walkthrough',
      [T.TOUR_STEPS.filter((s) => s.audience === 'client' && s.infoOnly).length, T.TOUR_STEPS.filter((s) => s.infoOnly && !s.info).length,
       ['home', 'calendar', 'content', 'vault', 'playbooks', 'reports', 'files']
-        .some((p) => T.tourSteps('client', p, 'artist').some((s) => s.infoOnly))], [34, 0, false]);
+        .some((p) => T.tourSteps('client', p, 'artist').some((s) => s.infoOnly))], [35, 0, false]);
   const icons = [...new Set(T.TOUR_STEPS.filter((s) => s.info).map(T.tourAnchor))];
   is('tutorial check: an icon entry is held to its anchor like a step',
      T.tourProblems(ids.filter((i) => i !== 'card.links')).length, 1);

@@ -19,6 +19,7 @@
    objects, which still stop here.
    ────────────────────────────────────────────────────────────── */
 
+import { postStats } from '../data/follow-rate';
 import { clientType, type ClientTypeConfig } from '../data/client-types';
 import { PREVIEW_FIELDS, itemPreview, type ItemPreview, type StoredPreview } from '../data/preview';
 import { SLIDES_FIELD } from '../data/slides';
@@ -919,6 +920,9 @@ function shapeContent(page: any): PortalContentItem {
     postLink: readUrl(p[CONTENT_FIELDS[17]]),
     media: readSelect(p[CONTENT_FIELDS[18]]),
     ...previewPart(readUrl(p[CONTENT_FIELDS[16]]), p, String(page.id)),
+    // The post's own numbers, by name: they are not fields a client
+    // can write, so they are not in CONTENT_FIELDS.
+    ...postStats(readSelect(p[CONTENT_FIELDS[1]]), readNumber(p['Views']), readNumber(p['Follows'])),
     ...(hasSlideList(p) ? { multi: true as const } : {}),
   };
 }

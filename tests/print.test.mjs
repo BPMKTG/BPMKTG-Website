@@ -373,6 +373,19 @@ is('report: delta arrows are drawn, not typed',
 ok('report: and drawn as polygons', monthly.includes('<polygon'));
 is('report: a published month carries no DRAFT flag', monthly.includes('>DRAFT<'), false);
 
+{
+  const P = await import('../.tmp-print-lib.mjs').catch(() => null);
+  const line = (P ?? {}).followRateLine;
+  if (line) {
+    is('rate: page four says each platform on one line, net where it is net, never blended',
+       line({ 'Instagram · Views (28d)': 53300, 'Instagram · Net Follows (28d)': 35, 'TikTok · Views (28d)': 23200,
+              'TikTok · Net Follows (28d)': -27, 'Facebook · Views (28d)': 34400, 'Facebook · Follows (28d)': 13 }),
+       'Followers per 1K views: Instagram 0.66 net · TikTok \u22121.16 net · Facebook 0.38');
+    is('rate: no line when nothing can be worked out', [line({}), line({ 'TikTok · Views (28d)': 10 })], [null, null]);
+  }
+  is('rate: the monthly report carries the line, and the table still has the rows it had',
+     [monthly.includes('Followers per 1K views: Instagram'), platformTable(NOVEMBER.metrics, BASELINE.metrics, BASELINE.metrics).reduce((n, g) => n + g.rows.length, 0) <= 20], [true, true]);
+}
 const baseline = renderReport(BASELINE_REPORT);
 is('baseline: six pages too', countPages(baseline), 6);
 ok('baseline: says so on the cover rather than claiming a month',

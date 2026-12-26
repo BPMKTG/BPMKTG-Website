@@ -1334,6 +1334,7 @@ const NAV = [
         media: c.media ?? null,
         ...(c.preview ? { preview: c.preview } : {}),
         ...(c.multi ? { multi: true as const } : {}),
+        ...(c.stats ? { stats: c.stats } : {}),
         ...(c.slides ? { slides: c.slides } : {}),
         ...(c.slidesFolder ? { slidesFolder: c.slidesFolder } : {}),
         clientSlug: client.slug,

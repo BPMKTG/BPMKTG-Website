@@ -23,6 +23,7 @@
    without going through it.
    ────────────────────────────────────────────────────────────── */
 
+import { postStats, type PostStats } from '../data/follow-rate';
 import { clientType } from '../data/client-types';
 import { resolveDeliveries, type Delivery } from '../data/deliveries';
 import { itemPreview, type ItemPreview } from '../data/preview';
@@ -202,6 +203,7 @@ export interface HqContentItem {
   preview?: ItemPreview;
   /** It has a slide list, and the slides themselves when it has some.
    *  See src/data/slides.ts. */
+  stats?: PostStats;
   multi?: true;
   slides?: SlideView[];
   slidesFolder?: string;
@@ -457,6 +459,7 @@ async function readContent(
       postLink: readUrl(p['Post Link']),
       notes: readText(p['Notes']),
       ...previewOf(readUrl(p['Edit Link']), p, String(page.id)),
+      ...postStats(readSelect(p['Status']), readNumber(p['Views']), readNumber(p['Follows'])),
       ...(hasSlideList(p) ? { multi: true as const } : {}),
     };
   }) };

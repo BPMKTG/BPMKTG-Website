@@ -11,6 +11,7 @@
 // shorter name is what makes the board usable.
 // ─────────────────────────────────────────────────────────────
 
+import { formatFollowRate, isFollowRate, perThousand, type PostStats } from './follow-rate';
 import { metricLabel, metricPlatform, METRIC_SEPARATOR } from './portal';
 
 /* ── display labels ───────────────────────────────────────────── */
@@ -78,10 +79,21 @@ export function compactNumber(v: number): string {
 export function formatMetricValue(
   name: string, value: number, opts: { compact?: boolean } = {},
 ): string {
+  // A rate, not a count: 0.66 must not round to 1, and a net loss
+  // stays below zero.
+  if (isFollowRate(name)) return formatFollowRate(value);
   if (isPercentMetric(name)) return `${(value * 100).toFixed(1)}%`;
   if (isSecondsMetric(name)) return `${Math.round(value)}s`;
   if (isHoursMetric(name)) return `${value.toFixed(1)} hrs`;
   return opts.compact ? compactNumber(value) : sep(value);
+}
+
+/** "5.8K views · 3.21 followers per 1K", for one posted piece. */
+export function postRateText(stats: PostStats | undefined | null): string | null {
+  if (!stats) return null;
+  const rate = perThousand(stats.follows, stats.views);
+  if (rate === null) return null;
+  return `${compactNumber(stats.views)} views \u00b7 ${formatFollowRate(rate)} followers per 1K`;
 }
 
 /* ── sections ─────────────────────────────────────────────────── */
@@ -127,6 +139,8 @@ export function metricSection(name: string): SectionId {
   }
   if (MUSIC_PLATFORMS.includes(platform)) return 'music';
 
+  // Followers per 1K views sits with the views it is measured against.
+  if (isFollowRate(name)) return 'reach';
   if (/follower|subscriber|net follow/.test(label)) return 'audience';
   if (/post/.test(label)) return 'output';
   if (/engagement|share|watch time|avg view|average view/.test(label)) return 'engagement';
@@ -148,6 +162,8 @@ export const METRIC_DEFINITION: Record<string, string> = {
   'followers': 'People subscribed to your account. It is the slowest number to move and the easiest to fake, so we treat it as a result rather than a target.',
   'subscribers': 'People subscribed to your channel. Same idea as followers, different platform.',
   'net follows': 'Follows minus unfollows over the last 28 days. This is the honest version of growth: a week of big reach that loses as many as it gains shows up here and nowhere else.',
+  'follows': 'New follows over the last 28 days, before anyone who unfollowed is taken off. Net follows is this minus the unfollows.',
+  'followers per 1k views': 'New followers for every 1,000 views. It shows how well your content turns viewers into followers, not just how far it travels. When it says net, unfollows have been taken off, so it can be below zero.',
   'views': 'How many times your content was played or shown in the last 28 days. The number that moves first when something is working.',
   'reach': 'How many separate people saw you, rather than how many plays you got. Views well above reach means the same people are watching repeatedly.',
   'profile views': 'People who watched something and then went to look at who you are. This is the step between a view and a follow.',

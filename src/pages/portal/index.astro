@@ -360,6 +360,7 @@ const NAV = [
     type PortalContentSchema,
     type ReviewAction,
   } from '../../data/portal-content';
+  import { isFollowRate, perThousand, formatFollowRate, withFollowRates, type WithFollowRates } from '../../data/follow-rate';
   import {
     compactNumber,
     displayMetricLabel,
@@ -1282,7 +1283,11 @@ const NAV = [
     const dir = diff > 0 ? 'up' : diff < 0 ? 'down' : 'flat';
     const pill = el('span', `pt-delta pt-delta-${dir}`);
     if (dir !== 'flat') pill.appendChild(icon(dir === 'up' ? 'up' : 'down'));
-    const text = isPercentMetric(metric)
+    // A rate that can cross zero has no honest percentage change, so
+    // it says how far it moved.
+    const text = isFollowRate(metric)
+      ? `${diff > 0 ? '+' : '\u2212'}${Math.abs(diff).toFixed(2)}`
+      : isPercentMetric(metric)
       ? `${diff > 0 ? '+' : ''}${(diff * 100).toFixed(1)} pts`
       : `${diff > 0 ? '+' : ''}${Math.abs(pct) >= 10 ? pct.toFixed(0) : pct.toFixed(1)}%`;
     pill.appendChild(el('span', undefined, dir === 'flat' ? 'No change' : text));
@@ -3204,7 +3209,9 @@ const NAV = [
   const PLATFORM_ORDER = ['Instagram', 'TikTok', 'YouTube', 'Spotify', 'Apple Music', 'SoundCloud', 'Facebook', 'X', 'Threads'];
   const REP = { snapIndex: 0, cmpIndex: -1, metricTab: '' };
 
-  let SNAPS: PortalSnapshot[] = [];
+  /** Each with its followers-per-1K-views rates worked out and added,
+   *  on a copy: Home reads the snapshots as they came. */
+  let SNAPS: Array<PortalSnapshot & WithFollowRates> = [];
   /** Published client audits, newest first. The server decides which
    *  ones those are; this never filters by Published itself. */
   let AUDITS: PortalAudit[] = [];
@@ -3218,7 +3225,7 @@ const NAV = [
       const da = parseNotionDate(a.date)?.getTime() ?? 0;
       const db = parseNotionDate(b.date)?.getTime() ?? 0;
       return db - da;
-    });
+    }).map(withFollowRates);
     REP.snapIndex = 0;
     // The month before, not the baseline. "Compare to the beginning" is
     // a thing you choose; "compare to last month" is what a monthly
@@ -3240,9 +3247,17 @@ const NAV = [
 
   /** Platforms present in a snapshot, in a deliberate order, plus the
    *  metrics that do not belong to one (Email + SMS List, Shows). */
-  function groupMetrics(s: PortalSnapshot): Array<{ platform: string; metrics: string[] }> {
+  /** Every metric a snapshot has something to say about: its numbers,
+   *  and a rate it has to show as a dash. */
+  const metricNames = (s: PortalSnapshot & WithFollowRates): string[] =>
+    [...Object.keys(s.metrics), ...(s.rateDash ?? [])];
+  /** A metric's label for one snapshot: a rate says when it is net. */
+  const snapLabelOf = (name: string, s: (PortalSnapshot & WithFollowRates) | null | undefined): string =>
+    `${displayMetricLabel(name)}${s?.rateNet?.includes(name) ? ' (net)' : ''}`;
+
+  function groupMetrics(s: PortalSnapshot & WithFollowRates): Array<{ platform: string; metrics: string[] }> {
     const groups = new Map<string, string[]>();
-    for (const name of Object.keys(s.metrics)) {
+    for (const name of metricNames(s)) {
       const p = metricPlatform(name) ?? 'Other';
       const arr = groups.get(p);
       if (arr) arr.push(name); else groups.set(p, [name]);
@@ -3262,6 +3277,8 @@ const NAV = [
   function sortMetrics(names: string[]): string[] {
     const rank = (n: string) => {
       const l = metricLabel(n).toLowerCase();
+      // Straight after the views it is worked out from.
+      if (isFollowRate(n)) return 1.5;
       if (l.includes('follower') || l.includes('subscriber') || l.includes('listener')) return 0;
       if (l.includes('view') || l.includes('play') || l.includes('stream') || l.includes('shazam')) return 1;
       if (l.includes('engagement')) return 2;
@@ -4386,25 +4403,36 @@ const NAV = [
     const node = linkable && plat ? el('a', 'pt-kpi') : el('div', 'pt-kpi');
     if (linkable && plat) (node as HTMLAnchorElement).href = `#/reports/${encodeURIComponent(plat)}`;
 
+    const rate = isFollowRate(name);
     const label = el('span', 'pt-kpi-label');
-    label.appendChild(el('span', 'pt-kpi-platform', displayMetricLabel(name)));
+    label.appendChild(el('span', 'pt-kpi-platform', snapLabelOf(name, snap)));
     // A button inside an anchor is invalid markup and would swallow the
     // link, so the definition only appears on cards that are not links.
     // The platform detail, where the definitions matter, uses those.
-    const def = linkable && plat ? null : metricDefinition(name);
+    // The rate has the tutorial's "i" instead, laid over its corner.
+    const def = (linkable && plat) || rate ? null : metricDefinition(name);
     if (def) label.appendChild(infoButton(def, displayMetricLabel(name)));
     node.appendChild(label);
-    node.appendChild(el('div', 'pt-kpi-value pt-num', fmtMetric(name, metricValue(name, snap))));
+    const now = metricValue(name, snap);
+    const has = typeof now === 'number';
+    // A dash: the platform has views or follows this month, not both.
+    node.appendChild(el('div', 'pt-kpi-value pt-num', has ? fmtMetric(name, now) : '\u2014'));
 
     const foot = el('div', 'pt-kpi-foot');
     const before = cmp?.metrics[name];
-    if (typeof before === 'number') foot.appendChild(deltaPill(metricValue(name, snap), before, name));
+    if (has && typeof before === 'number') foot.appendChild(deltaPill(now, before, name));
+    else if (!has) foot.appendChild(el('span', 'pt-kpi-note', 'Not enough data'));
     else foot.appendChild(el('span', 'pt-kpi-note', 'Baseline'));
     node.appendChild(foot);
 
     const series = SNAPS.filter((s) => typeof s.metrics[name] === 'number');
     if (series.length > 1) node.appendChild(sparkline(name, series));
-    return node;
+    if (!rate) return node;
+    node.dataset.tour = 'reports.followersPer1k';
+    node.dataset.followRate = plat ?? '';
+    const over = el('div', 'pt-tour-over pt-tour-over-kpi');
+    over.append(node, tourSlot('reports.followersPer1k'));
+    return over;
   }
 
   function platformDetail(platform: string): HTMLElement {
@@ -4418,7 +4446,7 @@ const NAV = [
     back.appendChild(el('span', undefined, 'All reports'));
     wrap.appendChild(back);
 
-    const metrics = sortMetrics(Object.keys(snap.metrics).filter((m) => metricPlatform(m) === platform));
+    const metrics = sortMetrics(metricNames(snap).filter((m) => metricPlatform(m) === platform));
     if (!metrics.length) {
       const e = el('div', 'pt-empty');
       const ic = el('div', 'pt-empty-icon');
@@ -4446,7 +4474,7 @@ const NAV = [
     tabs.dataset.tour = 'reports.detail.tabs';
     tabs.setAttribute('role', 'tablist');
     for (const m of metrics) {
-      const b = el('button', 'pt-tab-btn', displayMetricLabel(m));
+      const b = el('button', 'pt-tab-btn', snapLabelOf(m, snap));
       b.type = 'button';
       b.setAttribute('role', 'tab');
       b.setAttribute('aria-selected', String(m === REP.metricTab));
@@ -4466,7 +4494,9 @@ const NAV = [
       const note = el('div', 'pt-note');
       note.appendChild(icon('info'));
       const p = el('p');
-      p.appendChild(el('strong', undefined, `${fmtMetric(REP.metricTab, snap.metrics[REP.metricTab])} today. `));
+      const today = snap.metrics[REP.metricTab];
+      p.appendChild(el('strong', undefined, typeof today === 'number'
+        ? `${fmtMetric(REP.metricTab, today)} today. ` : 'No number for this month. '));
       p.appendChild(el('span', undefined,
         `One snapshot cannot make a trend line. Your chart starts with your first monthly report on ${firstReportDate(snap)}.`));
       note.appendChild(p);
@@ -4506,11 +4536,12 @@ const NAV = [
     const cmp = REP.cmpIndex >= 0 && REP.cmpIndex !== REP.snapIndex ? SNAPS[REP.cmpIndex] : null;
     for (const m of metrics) {
       const tr = el('tr');
-      tr.appendChild(el('td', undefined, displayMetricLabel(m)));
-      tr.appendChild(el('td', 'pt-td-num', fmtMetricFull(m, metricValue(m, snap))));
+      tr.appendChild(el('td', undefined, snapLabelOf(m, snap)));
+      const cell = metricValue(m, snap);
+      tr.appendChild(el('td', 'pt-td-num', typeof cell === 'number' ? fmtMetricFull(m, cell) : '\u2014'));
       const td = el('td', 'pt-td-num');
       const before = cmp?.metrics[m];
-      if (typeof before === 'number') td.appendChild(deltaPill(metricValue(m, snap), before, m));
+      if (typeof cell === 'number' && typeof before === 'number') td.appendChild(deltaPill(cell, before, m));
       else td.appendChild(el('span', 'pt-kpi-note', '—'));
       tr.appendChild(td);
       tb.appendChild(tr);
@@ -4580,7 +4611,8 @@ const NAV = [
     const vals = series.map((s) => s.metrics[name]);
     const rawMin = Math.min(...vals), rawMax = Math.max(...vals);
     const pad = (rawMax - rawMin) * 0.15 || Math.abs(rawMax) * 0.1 || 1;
-    const min = Math.max(0, rawMin - pad), max = rawMax + pad;
+    // A count never goes below zero. A net rate can, and is drawn there.
+    const min = rawMin < 0 ? rawMin - pad : Math.max(0, rawMin - pad), max = rawMax + pad;
     const span = max - min || 1;
     const x = (i: number) => L + (i / Math.max(1, series.length - 1)) * (W - L - R);
     const y = (v: number) => T + (1 - (v - min) / span) * (H - T - B);
@@ -4602,7 +4634,7 @@ const NAV = [
         x: L - 10, y: yy + 4, 'text-anchor': 'end',
         fill: 'var(--pt-muted)', 'font-size': 11, 'font-family': 'var(--pt-sans)',
       });
-      t.textContent = isPercentMetric(name) ? formatMetricValue(name, v) : compact(v);
+      t.textContent = isPercentMetric(name) || isFollowRate(name) ? formatMetricValue(name, v) : compact(v);
       svg.appendChild(t);
     }
 

@@ -317,6 +317,8 @@ export const TOUR_STEPS: TourStep[] = [
     'Ticket sales for every show, and how they have moved over time.'),
   i('reports', 'reports.baselineNote', 'Your baseline',
     'Your first report is the starting point. Changes show from your second report on.'),
+  i('reports', 'reports.followersPer1k', 'Followers per 1K views',
+    'New followers for every 1,000 views. It shows how well your content turns viewers into followers, not just how far it travels.'),
 
   /* HQ, Today: the walkthrough */
   h('today', 'hq.shell.nav', 'Your tabs',

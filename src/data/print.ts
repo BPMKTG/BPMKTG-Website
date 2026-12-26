@@ -31,6 +31,7 @@ import {
   type PortalCalendarItem,
   type PortalClient,
 } from './portal';
+import { followRates, formatFollowRate } from './follow-rate';
 
 /* ── Notion field names ───────────────────────────────────────
    Every property these PDFs read, named once. A name that drifts in
@@ -306,6 +307,22 @@ export function platformTable(
   }
 
   return groups.filter((g) => g.rows.length > 0);
+}
+
+/**
+ * Followers per 1K views, one line for page four.
+ *
+ * A line beside the heading rather than three rows in the table: the
+ * table is capped at what the page holds, and three more rows would
+ * push real ones off it. Each platform is its own number, never one
+ * blended figure. "net" is said when unfollows have been taken off,
+ * which is also when the number can be below zero.
+ */
+export function followRateLine(metrics: Record<string, number>): string | null {
+  const parts = followRates(metrics)
+    .filter((r) => r.value !== null)
+    .map((r) => `${r.platform} ${formatFollowRate(r.value as number)}${r.net ? ' net' : ''}`);
+  return parts.length ? `Followers per 1K views: ${parts.join(' · ')}` : null;
 }
 
 /* ── numbers ──────────────────────────────────────────────────── */
