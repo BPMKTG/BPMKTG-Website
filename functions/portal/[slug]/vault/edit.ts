@@ -66,7 +66,7 @@ export const onRequestPost: PagesFunction<VaultRouteEnv> = async ({ request, env
     }
   }
 
-  const changed = await editFiles(ctx.db, ctx.client, ids, edit, { now, hold, today: new Date(now).toISOString().slice(0, 10) });
+  const changed = await editFiles(ctx.db, ctx.client, ids, edit, { now, hold, today: new Date(now).toISOString().slice(0, 10), by: ctx.viewer.role === 'admin' ? 'admin' : 'client' });
   // The files as they now stand, so the page shows what was saved
   // rather than what it hoped was.
   const files = await filesById(ctx.db, ctx.client, ids, { admin: ctx.admin });

@@ -299,6 +299,8 @@ export const TOUR_STEPS: TourStep[] = [
     'Star a file you love, turn it into a post idea, or open the original file.'),
   i('vault', 'vault.use', 'Use in a post',
     'Creates a new idea in Content with the files you picked as its slides, in the order you picked them.'),
+  i('vault', 'vault.rate', 'Rate it',
+    'Rate a file the first time you open it. Rated files leave Unsorted, so your Vault gets more useful every time.'),
   i('vault', 'vault.viewer.tags', 'Tags',
     'Add your own tags so files are easy to find later. Type one and press Enter.'),
   i('vault', 'vault.viewer.notes', 'Notes',

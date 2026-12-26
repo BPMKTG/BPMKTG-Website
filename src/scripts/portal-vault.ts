@@ -30,7 +30,7 @@ import { driveFileLink } from '../data/slides';
 import {
   MAX_EDIT_IDS, MAX_USE_IDS, NO_SHOW, ROOT_LABEL, VAULT_ORIENTATIONS, VAULT_RATINGS, VAULT_SOURCES, VAULT_TYPES,
   VAULT_VIEWS, cleanTag, durationLabel, isKeeper, matchesFilter, newFilesLabel, searchText, showGaps, sizeLabel,
-  sortFiles, syncLineFor, thumbUrl, useTitle, vaultDateLabel, viewById,
+  nextUnrated, ratedByLabel, sortFiles, syncLineFor, thumbUrl, useTitle, vaultDateLabel, viewById,
   type Playable, type ShowGaps, type VaultFile, type VaultFilter, type VaultSyncStatus, type VaultUse, type VaultView,
 } from '../data/vault';
 import { clear, el, icon, tourSlot, besideLabel } from './portal-dom';
@@ -1159,7 +1159,27 @@ export function mountVault(root: HTMLElement, o: VaultOptions): VaultMount {
       if (typing) return;
       if (e.key === 'ArrowRight') step(1);
       if (e.key === 'ArrowLeft') step(-1);
+      // A client sorting their own files: 1, 2 or 3 rates this one
+      // and goes on to the next that has no rating.
+      if (!admin && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        const r = VAULT_RATINGS[Number(e.key) - 1];
+        if (r && /^[1-9]$/.test(e.key)) { e.preventDefault(); void rateAndGo(r); }
+      }
     };
+    let rating = false;
+    async function rateAndGo(r: string): Promise<void> {
+      const f = byId.get(at);
+      if (!f || f.missing || rating) return;
+      rating = true;
+      const was = at;
+      const ok = f.rating === r ? true : await save([f.id], { rating: r });
+      rating = false;
+      if (!ok || at !== was || !wrap.isConnected) return;
+      // The list on screen holds each file as it was drawn; what it is
+      // now is in byId.
+      const next = nextUnrated(order().map((x) => byId.get(x.id) ?? x), at);
+      if (next) { at = next.id; show(); } else { show(); toast('Everything in this view is rated.'); }
+    }
     function close(): void {
       token += 1;
       document.removeEventListener('keydown', onKey);
@@ -1371,6 +1391,36 @@ export function mountVault(root: HTMLElement, o: VaultOptions): VaultMount {
 
     function drawSide(f: VaultFile): void {
       clear(side);
+      // A client's own rating. On a file nobody has rated it comes
+      // first, above the facts, with the reason to do it. Once rated it
+      // sits lower down, where it can still be changed.
+      const rateBox = (): HTMLElement => {
+        const box = el('div', `vt-rate${f.rating ? '' : ' vt-rate-ask'}`);
+        box.dataset.tour = 'vault.rate';
+        const head = el('div', 'vt-rate-head');
+        head.append(
+          el('span', f.rating ? 'pt-field-label' : 'vt-rate-prompt', f.rating ? 'Rating' : 'Rate it so you can find it later.'),
+          tourSlot('vault.rate'),
+        );
+        box.appendChild(head);
+        const seg = el('div', 'pt-seg vt-seg vt-rate-seg');
+        VAULT_RATINGS.forEach((r, n) => {
+          const b = button('', r, () => {
+            if (f.rating === r) return;
+            void save([f.id], { rating: r }).then(() => drawSide(byId.get(f.id) ?? f));
+          });
+          b.setAttribute('aria-pressed', String(f.rating === r));
+          b.setAttribute('aria-keyshortcuts', String(n + 1));
+          seg.appendChild(b);
+        });
+        box.appendChild(seg);
+        const by = ratedByLabel(f, 'client');
+        if (by) box.appendChild(el('span', 'vt-rate-by', by));
+        else if (!f.rating) box.appendChild(el('span', 'vt-rate-keys', 'On a computer, press 1, 2 or 3.'));
+        return box;
+      };
+      if (!admin && !f.missing && !f.rating) side.appendChild(rateBox());
+
       const facts = el('div', 'vt-facts');
       const fact = (label: string, value: string | null | undefined, tour?: (row: HTMLElement, value: HTMLElement) => void): void => {
         if (!value) return;
@@ -1386,7 +1436,7 @@ export function mountVault(root: HTMLElement, o: VaultOptions): VaultMount {
       if (f.type === 'Video') fact('Length', durationLabel(f.dur));
       fact('Size', [f.w && f.h ? `${f.w} × ${f.h}` : '', sizeLabel(f.size)].filter(Boolean).join(' · '));
       fact('Filed under', f.path);
-      if (!admin) { fact('Rating', f.rating); fact('Source', f.source); }
+      if (!admin) fact('Source', f.source);
       if (f.un) {
         fact('Status', 'Unreleased', admin ? (row, said) => {
           row.dataset.tour = 'hq.vault.unreleased';
@@ -1412,6 +1462,9 @@ export function mountVault(root: HTMLElement, o: VaultOptions): VaultMount {
       acts.dataset.tour = 'vault.viewer.actions';
       acts.appendChild(tourSlot('vault.viewer.actions'));
       side.appendChild(acts);
+      if (!admin && !f.missing && f.rating) side.appendChild(rateBox());
+      // A rating on a file that has gone from Drive is still said.
+      if (!admin && f.missing && f.rating) { const gone = el('div', 'vt-facts'); const row = el('div', 'vt-fact'); row.append(el('span', 'vt-fact-l', 'Rating'), el('span', 'vt-fact-v', f.rating)); gone.appendChild(row); side.appendChild(gone); }
 
       /* tags */
       const tagBox = el('div', 'vt-field');
@@ -1476,6 +1529,8 @@ export function mountVault(root: HTMLElement, o: VaultOptions): VaultMount {
           seg.appendChild(b);
         }
         rate.appendChild(seg);
+        const whose = ratedByLabel(f, 'admin');
+        if (whose) rate.appendChild(el('span', 'vt-rate-by', whose));
         rate.dataset.tour = 'hq.vault.rating';
         besideLabel(rate, tourSlot('hq.vault.rating'));
         ours.appendChild(rate);

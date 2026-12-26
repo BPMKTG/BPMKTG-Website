@@ -188,9 +188,23 @@ section('Vault · who may change what');
   const { cleanVaultEdit, cleanIds, cleanTag, cleanTags, mergeTags, CLIENT_VAULT_EDITS, ADMIN_VAULT_EDITS, MAX_EDIT_IDS, MAX_USE_IDS, isVaultId } = V;
   const everything = { star: true, tagsAdd: ['crowd'], tagsRemove: ['blurry'], notes: ' a note ', rating: 'Hero', source: 'Phone', type: 'Graphic', show: 'Revival', confirmShow: true, hold: { kind: 'item', id: 'a'.repeat(32) }, used: true, madeFrom: { id: 'b'.repeat(32), on: true } };
   const asClient = cleanVaultEdit(everything, 'client');
-  is('a client may star, tag and write notes', asClient.edit, { star: true, tagsAdd: ['crowd'], tagsRemove: ['blurry'], notes: 'a note' });
-  is('and everything else a client sends is dropped', asClient.rejected.sort(), ['confirmShow', 'hold', 'madeFrom', 'rating', 'show', 'source', 'type', 'used']);
-  is('the list of what a client may change is exactly that', [...CLIENT_VAULT_EDITS], ['star', 'tagsAdd', 'tagsRemove', 'notes']);
+  is('a client may star, tag, write notes and rate', asClient.edit, { star: true, tagsAdd: ['crowd'], tagsRemove: ['blurry'], notes: 'a note', rating: 'Hero' });
+  is('and everything else a client sends is dropped: Source, Type and Hold stay ours', asClient.rejected.sort(), ['confirmShow', 'hold', 'madeFrom', 'show', 'source', 'type', 'used']);
+  is('the list of what a client may change is exactly that', [...CLIENT_VAULT_EDITS], ['star', 'tagsAdd', 'tagsRemove', 'notes', 'rating']);
+  is('a client rates on the same scale, and cannot take a rating off or invent one',
+     [cleanVaultEdit({ rating: 'Usable' }, 'client'), cleanVaultEdit({ rating: null }, 'client'), cleanVaultEdit({ rating: 'Amazing' }, 'client')],
+     [{ edit: { rating: 'Usable' }, rejected: [] }, { edit: {}, rejected: ['rating'] }, { edit: {}, rejected: ['rating'] }]);
+  {
+    const u = (id, rating = null, missing = false) => ({ id, rating, missing });
+    const l = [u('a', 'Hero'), u('b'), u('c', 'Usable'), u('d', null, true), u('e')];
+    is('next unrated: forward from here, round to the top once, missing files passed over, null when there is none',
+       [V.nextUnrated(l, 'a')?.id, V.nextUnrated(l, 'b')?.id, V.nextUnrated(l, 'e')?.id, V.nextUnrated([u('a'), u('b', 'Hero')], 'a'), V.nextUnrated(l, 'zz')?.id],
+       ['b', 'e', 'b', null, 'b']);
+    is('rated by: said from where the reader stands, and not at all when nobody knows',
+       [V.ratedByLabel({ rating: 'Hero', ratedBy: 'client' }, 'client'), V.ratedByLabel({ rating: 'Hero', ratedBy: 'admin' }, 'client'),
+        V.ratedByLabel({ rating: 'Hero', ratedBy: 'client' }, 'admin'), V.ratedByLabel({ rating: 'Hero' }, 'client'), V.ratedByLabel({ rating: null, ratedBy: 'client' }, 'client')],
+       ['Rated by you', 'Rated by Blueprint', 'Rated by the client', null, null]);
+  }
   ok('everything a client may change, we may', CLIENT_VAULT_EDITS.every((k) => ADMIN_VAULT_EDITS.includes(k)));
   const asAdmin = cleanVaultEdit(everything, 'admin');
   is('one of us may set all of it; a typed show wins over "confirm the guess"', [Object.keys(asAdmin.edit).sort(), asAdmin.rejected], [['hold', 'madeFrom', 'notes', 'rating', 'show', 'source', 'star', 'tagsAdd', 'tagsRemove', 'type', 'used'], []]);
@@ -260,6 +274,18 @@ section('Vault · the store');
   is('new files are logged', [await V.insertFiles(db, SEAN, [a, b, c], 'run1', 100), await V.insertFiles(db, REBELZ, [other], 'run1', 100)], [3, 1]);
   await V.editFiles(db, SEAN, [a.id], { star: true, rating: 'Hero' }, { now: 110, today: '2026-11-24' });
   is('a file already logged is skipped, and logging it again changes nothing about it', [await V.insertFiles(db, SEAN, [{ ...a, name: 'renamed.jpg' }], 'run2', 200), (await V.filesById(db, SEAN, [a.id], { admin: true }))[0].name, (await V.filesById(db, SEAN, [a.id], { admin: true }))[0].star], [0, 'A.jpg', true]);
+
+  {
+    const one = async () => (await V.filesById(db, SEAN, [a.id], { admin: false }))[0];
+    is('a rating one of us set says it is ours', [(await one()).rating, (await one()).ratedBy], ['Hero', 'admin']);
+    await V.editFiles(db, SEAN, [a.id], { rating: 'Strong' }, { now: 111, today: '2026-11-24', by: 'client' });
+    is('one shared rating: the client rates over ours, and it says so', [(await one()).rating, (await one()).ratedBy], ['Strong', 'client']);
+    await V.editFiles(db, SEAN, [a.id], { rating: 'Hero' }, { now: 112, today: '2026-11-24', by: 'admin' });
+    is('the latest wins', [(await one()).rating, (await one()).ratedBy], ['Hero', 'admin']);
+    await V.editFiles(db, SEAN, [a.id], { rating: null }, { now: 113, today: '2026-11-24', by: 'admin' });
+    is('taken off, it is nobody’s', [(await one()).rating, 'ratedBy' in (await one())], [null, false]);
+    await V.editFiles(db, SEAN, [a.id], { rating: 'Hero' }, { now: 114, today: '2026-11-24' });
+  }
 
   const admin = await V.listFiles(db, SEAN, { admin: true });
   const client = await V.listFiles(db, SEAN, { admin: false });

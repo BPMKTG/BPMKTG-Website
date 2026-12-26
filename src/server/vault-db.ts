@@ -54,7 +54,7 @@ export const VAULT_DB_BINDING = 'VAULT_DB';
 
 /* ── the tables ───────────────────────────────────────────────── */
 
-export const SCHEMA_VERSION = '2';
+export const SCHEMA_VERSION = '3';
 
 export const SCHEMA: readonly string[] = [
   `CREATE TABLE IF NOT EXISTS vault_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)`,
@@ -176,6 +176,8 @@ export const ADDED_COLUMNS: ReadonlyArray<[table: string, column: string, type: 
   ['vault_files', 'moment_title', 'TEXT'],
   ['vault_sync', 'state', 'TEXT'],
   ['vault_sync', 'holder', 'TEXT'],
+  // Who set the rating that stands: 'client' or 'admin'.
+  ['vault_files', 'rating_by', 'TEXT'],
 ];
 
 export const INDEXES: readonly string[] = [
@@ -447,7 +449,7 @@ interface FileRow {
   id: string; drive_id: string; name: string; type: string; kind: string; root: string; orientation: string | null;
   width: number | null; height: number | null; duration_ms: number | null; size: number | null;
   show: string | null; show_guess: string | null; moment_id: string | null; moment_title: string | null; needs_show: number; date: string | null; path: string;
-  unreleased: number; missing: number; starred: number; rating: string | null; source: string | null;
+  unreleased: number; missing: number; starred: number; rating: string | null; rating_by?: string | null; source: string | null;
   tags: string; notes: string; hold_id: string | null; hold_title: string | null; thumb_key: string | null;
   created_at: number; uses: number;
 }
@@ -482,6 +484,7 @@ function shapeFile(r: FileRow, admin: boolean): VaultFile {
     missing: !!r.missing,
     star: !!r.starred,
     rating: (r.rating as VaultRating | null) ?? null,
+    ...(r.rating && (r.rating_by === 'client' || r.rating_by === 'admin') ? { ratedBy: r.rating_by } : {}),
     source: (r.source as VaultSource | null) ?? null,
     tags: parseTags(r.tags),
     notes: r.notes ?? '',
@@ -504,7 +507,7 @@ function shapeFile(r: FileRow, admin: boolean): VaultFile {
 
 const FILE_COLUMNS = `f.id, f.drive_id, f.name, f.type, f.kind, f.root, f.orientation, f.width, f.height, f.duration_ms,
   f.size, f.show, f.show_guess, f.needs_show, f.moment_id, f.moment_title, f.date, f.path, f.unreleased, f.missing,
-  f.starred, f.rating, f.source,
+  f.starred, f.rating, f.rating_by, f.source,
   f.tags, f.notes, f.hold_id, f.hold_title, f.thumb_key, f.created_at,
   (SELECT COUNT(*) FROM vault_uses u WHERE u.file_id = f.id AND u.client = f.client) AS uses`;
 
@@ -698,7 +701,7 @@ export interface HoldTarget { kind: 'item' | 'campaign'; id: string; title: stri
  */
 export async function editFiles(
   db: D1Like, client: string, ids: readonly string[], edit: VaultEdit,
-  o: { now: number; hold?: HoldTarget | null; today: string },
+  o: { now: number; hold?: HoldTarget | null; today: string; by?: 'client' | 'admin' },
 ): Promise<number> {
   if (!ids.length) return 0;
   const list = idList(ids);
@@ -710,7 +713,8 @@ export async function editFiles(
 
   if (edit.star !== undefined) set('starred = ?4', edit.star ? 1 : 0);
   if (edit.notes !== undefined) set('notes = ?4', edit.notes);
-  if (edit.rating !== undefined) set('rating = ?4', edit.rating);
+  // The latest rating stands, and says whose it is.
+  if (edit.rating !== undefined) set('rating = ?4, rating_by = ?5', edit.rating, edit.rating ? (o.by ?? 'admin') : null);
   if (edit.source !== undefined) set('source = ?4', edit.source);
   if (edit.type !== undefined) set('type = ?4', edit.type);
   // A name set by hand lets go of any Moment the file was linked to.

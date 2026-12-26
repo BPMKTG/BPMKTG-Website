@@ -4887,3 +4887,17 @@ div.pt-pb-step-editing { border: 1px solid var(--pt-line); border-radius: var(--
 .hq-footage { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: var(--pt-3) 0 0; font-size: .86rem; }
 .hq-footage-label { color: var(--pt-muted); }
 .hq-footage-value { font-weight: 600; color: var(--pt-ink); }
+
+/* Vault viewer: a client's own rating. */
+.vt-rate { display: flex; flex-direction: column; gap: 6px; }
+.vt-rate-head { display: flex; align-items: center; gap: var(--pt-2); }
+.vt-rate-ask {
+  padding: var(--pt-3); border-radius: var(--pt-r-sm, 8px);
+  background: var(--pt-tint-soft); border: 1px solid var(--pt-line);
+}
+.vt-rate-prompt { font-weight: 600; color: var(--pt-ink); font-size: .9rem; }
+.vt-rate-seg { display: flex; }
+.vt-rate-seg button { flex: 1; min-height: 44px; }
+.vt-rate-by, .vt-rate-keys { font-size: .74rem; color: var(--pt-muted); }
+.vt-rate-keys { display: none; }
+@media (hover: hover) and (pointer: fine) { .vt-rate-keys { display: block; } }

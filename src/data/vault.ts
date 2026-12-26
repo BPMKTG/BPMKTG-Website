@@ -496,6 +496,10 @@ export interface VaultFile {
   missing: boolean;
   star: boolean;
   rating: VaultRating | null;
+  /** Who set the rating that stands: the client, or one of us.
+   *  Absent on a file nobody has rated, and on one rated before this
+   *  was recorded. */
+  ratedBy?: 'client' | 'admin';
   source: VaultSource | null;
   tags: string[];
   notes: string;
@@ -777,6 +781,25 @@ export function mergeTags(current: readonly string[], add: readonly string[], re
 }
 
 const ID32 = /^[0-9a-f]{32}$/;
+/** "Rated by you", "Rated by Blueprint", or nothing when it is not
+ *  known who did. Said from where the reader stands. */
+export function ratedByLabel(f: Pick<VaultFile, 'rating' | 'ratedBy'>, viewer: 'client' | 'admin'): string | null {
+  if (!f.rating || !f.ratedBy) return null;
+  if (f.ratedBy === 'admin') return 'Rated by Blueprint';
+  return viewer === 'client' ? 'Rated by you' : 'Rated by the client';
+}
+
+/**
+ * The next file with no rating, after this one in the list as it is
+ * shown, going round to the top once. Null when every other file has
+ * one. A file that is missing from Drive is passed over.
+ */
+export function nextUnrated<T extends Pick<VaultFile, 'id' | 'rating' | 'missing'>>(list: readonly T[], at: string): T | null {
+  const i = list.findIndex((f) => f.id === at);
+  const rest = i < 0 ? list : [...list.slice(i + 1), ...list.slice(0, i)];
+  return rest.find((f) => !f.rating && !f.missing && f.id !== at) ?? null;
+}
+
 export const isVaultId = (v: unknown): v is string => typeof v === 'string' && ID32.test(v);
 
 /** A Notion page id, dashed or not, as 32 hex. Null for anything else. */
@@ -807,9 +830,9 @@ export interface VaultEdit {
 }
 
 /** What a client may change. Everything else is ours. */
-export const CLIENT_VAULT_EDITS: readonly (keyof VaultEdit)[] = ['star', 'tagsAdd', 'tagsRemove', 'notes'];
+export const CLIENT_VAULT_EDITS: readonly (keyof VaultEdit)[] = ['star', 'tagsAdd', 'tagsRemove', 'notes', 'rating'];
 export const ADMIN_VAULT_EDITS: readonly (keyof VaultEdit)[] = [
-  ...CLIENT_VAULT_EDITS, 'rating', 'source', 'type', 'show', 'confirmShow', 'hold', 'used', 'madeFrom',
+  ...CLIENT_VAULT_EDITS, 'source', 'type', 'show', 'confirmShow', 'hold', 'used', 'madeFrom',
 ];
 
 /**
@@ -846,7 +869,9 @@ export function cleanVaultEdit(body: Record<string, unknown>, role: 'client' | '
         if (typeof v === 'string') edit.notes = v.replace(/\r\n?/g, '\n').trim().slice(0, MAX_NOTES); else rejected.push(key);
         break;
       case 'rating':
-        if (v === null) edit.rating = null;
+        // A client rates and re-rates. Taking a rating off is ours:
+        // it would drop a file we rated back out of their keepers.
+        if (v === null) { if (role === 'admin') edit.rating = null; else rejected.push(key); }
         else if (one(VAULT_RATINGS, v)) edit.rating = one(VAULT_RATINGS, v);
         else rejected.push(key);
         break;
