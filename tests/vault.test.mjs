@@ -542,7 +542,7 @@ section('Vault · the sync');
   is('filled in by itself: type, orientation, length, size', [by('C0012.mp4').type, by('C0012.mp4').o, by('C0012.mp4').dur, by('C0012.mp4').size, by('DSC0001.jpg').o, by('flyer.png').type, by('flyer.png').o], ['Video', 'Horizontal', 725, 66_000_000, 'Vertical', 'Graphic', 'Vertical']);
   is('_IDS is Unreleased', [by('ID 1.mp4').un, by('C0012.mp4').un], [true, false]);
   is('Finished Content: Finished, from Blueprint, the show from the folder under the month, the month sharpened by the camera', [by('DSC06286.jpg').kind, by('DSC06286.jpg').source, by('DSC06286.jpg').show, by('DSC06286.jpg').date, by('DSC06286.jpg').path], ['Finished', 'Blueprint', 'Revival After Dark', '2026-11-15', 'Finished Content / 2026 / 2026-11 / Revival After Dark / Post Show / Photo']);
-  is('Archive: Raw, source Archive, a guess to confirm, and the file’s own date', [by('old.jpg').kind, by('old.jpg').source, by('old.jpg').show, by('old.jpg').needsShow, by('old.jpg').guess, by('old.jpg').date], ['Raw', 'Archive', null, true, 'Old shows', '2024-06-01']);
+  is('Archive: Raw, source Archive, named by the folder it is in, and the file’s own date', [by('old.jpg').kind, by('old.jpg').source, by('old.jpg').show, !!by('old.jpg').needsShow, by('old.jpg').guess ?? null, by('old.jpg').date], ['Raw', 'Archive', 'Old shows', false, null, '2024-06-01']);
   is('new Raw files are unsorted and Finished ones are keepers', [files.filter(V.isUnsorted).map((f) => f.name).sort(), files.filter(V.isKeeper).map((f) => f.name).sort()], [['C0012.mp4', 'DSC0001.jpg', 'ID 1.mp4', 'old.jpg'], ['DSC06286.jpg', 'flyer.png']]);
   is('every file has a thumbnail, in R2 under the preview service’s address for one', [files.every((f) => /^[0-9a-f]{16}$/.test(f.t)), [...env.REPORTS_BUCKET.files.keys()].every((k) => /^previews\/sean-comma\/[0-9a-f]{32}\/[0-9a-f]{16}\/thumb\.jpg$/.test(k)), env.REPORTS_BUCKET.files.size, first.status.thumbsLeft], [true, true, 6, 0]);
 
@@ -667,7 +667,7 @@ section('Vault · a sync that is cut off, and one that runs out of room');
   const w = drive(wide);
   const envW = { ...env, VAULT_DB: new FakeD1(), REPORTS_BUCKET: new FakeR2() };
   const wideRun = await withFetch(w, notion(), () => V.syncClient(envW, rec, { now: 1 }));
-  is('forty-five folders are asked about twenty at a time: one question for the root and three for what is in them', [wideRun.status.added, w.calls.filter((c) => c.q && /in parents/.test(c.q) && !/'ROOTFOLDER01' in parents/.test(c.q)).length], [45, 4]);
+  is('forty-five folders are asked about twenty at a time: one look a folder down for Finished Content, one question for the root and three for what is in them', [wideRun.status.added, w.calls.filter((c) => c.q && /in parents/.test(c.q) && !/'ROOTFOLDER01' in parents/.test(c.q)).length], [45, 5]);
 
   // cut off: the record says a sync is running, and nothing more comes
   const env2 = { ...env, VAULT_DB: new FakeD1(), REPORTS_BUCKET: new FakeR2() };
@@ -720,8 +720,8 @@ section('Vault · files linked to Moments by a sync');
   is('a file with no name at all, in a folder that is only a day, is linked by that day, named, and stops waiting on a moment', [f('by-day.jpg').mid, f('by-day.jpg').show, !!f('by-day.jpg').needsShow], [rad, 'Revival After Dark (Austin, TX)', false]);
   is('a folder with no matching Moment keeps its name as plain words, and counts as sorted', [f('old ID.mp4').show, f('old ID.mp4').mid, !!f('old ID.mp4').needsShow], ['Old Rooftop', null, false]);
   is('Archive is read as Footage Drop is: the dated folder’s day, and _IDS is Unreleased', [f('old ID.mp4').date, f('old ID.mp4').un, f('old ID.mp4').kind, f('old ID.mp4').source], ['2025-03-01', true, 'Raw', 'Archive']);
-  is('only a file with no name at all waits on a moment, and a Moment we are holding back from the client is never linked to', [files.filter((x) => x.needsShow).map((x) => x.name), f('old.jpg').mid, f('old.jpg').guess], [['old.jpg'], null, 'Old shows']);
-  is('the sync says how many it linked, and HQ’s counts agree', [first.status.linked, (await V.tallies(db)).get(SEAN).linked, (await V.tallies(db)).get(SEAN).needsShow], [5, 5, 1]);
+  is('a file in a folder with no date goes by the folder’s name and waits on nothing, and a Moment we are holding back from the client is never linked to', [files.filter((x) => x.needsShow).map((x) => x.name), f('old.jpg').mid, f('old.jpg').show], [[], null, 'Old shows']);
+  is('the sync says how many it linked, and HQ’s counts agree', [first.status.linked, (await V.tallies(db)).get(SEAN).linked, (await V.tallies(db)).get(SEAN).needsShow], [5, 5, 0]);
   is('the files of one Moment, for its drawer', [(await V.filesOfMoment(db, SEAN, rad, { admin: true })).map((x) => x.name).sort(), (await V.filesOfMoment(db, REBELZ, rad, { admin: true })).length, (await V.filesOfMoment(db, SEAN, 'f'.repeat(32), { admin: true })).length], [['C0012.mp4', 'DSC0001.jpg', 'DSC06286.jpg', 'by-day.jpg', 'flyer.png'], 0, 0]);
   is('a client is sent the link too, since it is only ever to a Moment they can see', (await V.listFiles(db, SEAN, { admin: false })).find((x) => x.name === 'C0012.mp4').mid, rad);
 
@@ -1000,7 +1000,7 @@ section('Vault · folders with no date, renaming, and the dry run');
      [['sunset service', false, null], ['sunset service', false, null], ['Rich Haubrich', false, null], ['Faith Rave', false, null]]);
   is('new rules: a file loose in Footage Drop, or under filing only, still has no moment and is asked about',
      [p('drop', []), p('drop', ['Photos'])], [[null, true, null], [null, true, 'Photos']]);
-  is('old rules are what a sync reads by until the switch is turned', [V.VAULT_RULES, V.placeFile('archive', ['sunset service'], 'Old').show, V.placeFile('archive', ['sunset service'], 'Old').guess], [1, null, 'sunset service']);
+  is('the new rules are what a sync reads by, and the old ones are still there to go back to', [V.VAULT_RULES, V.placeFile('archive', ['sunset service'], 'Old').show, V.placeFile('archive', ['sunset service'], 'Old').guess], [2, null, 'sunset service']);
   is('filing names', ['Photos', 'multi-cam', 'Multicam Footage', 'Cam A', 'Miscellaneous', 'DCIM', '100CANON', 'Rich Haubrich', 'Sunset Service', 'Content 2026'].map((n) => V.isFilingFolder(n)),
      [true, true, true, true, true, true, true, false, false, false]);
 
@@ -1080,8 +1080,8 @@ section('Vault · the new reading of Drive, end to end');
   const named = async (db) => Object.fromEntries((await V.listFiles(db, SEAN, { admin: true })).filter((f) => !f.missing).map((f) => [f.name, [f.show, !!f.needsShow]]));
 
   const envOld = mk(), dbOld = await V.vaultDb(envOld), d1 = drive(nodes());
-  const old = await withFetch(d1, notion(), () => V.syncClient(envOld, rec, { now: 1_000_000 }));
-  is('as it reads today: with the link one folder too high, no Footage Drop is found and the Vault is empty', [Object.keys(await named(dbOld)), old.status.sources.some((s) => s.root === 'drop' && s.state === 'ok')], [[], false]);
+  const old = await withFetch(d1, notion(), () => V.syncClient(envOld, rec, { now: 1_000_000, rules: 1 }));
+  is('as it read before: with the link one folder too high, no Footage Drop is found and the Vault is empty', [Object.keys(await named(dbOld)), old.status.sources.some((s) => s.root === 'drop' && s.state === 'ok')], [[], false]);
 
   // The dry run, against that same empty Vault.
   let state = null, out = null;

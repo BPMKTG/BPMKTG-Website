@@ -169,7 +169,7 @@ export function isIdsFolder(name: string | null | undefined): boolean {
  *
  * The number a sync reads by. A dry run reads by 2 whatever this is.
  */
-export const VAULT_RULES: 1 | 2 = 1;
+export const VAULT_RULES: 1 | 2 = 2;
 export type VaultRules = 1 | 2;
 
 /** Folder names that say how footage is filed, not what it is of. */
