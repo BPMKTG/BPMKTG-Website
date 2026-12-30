@@ -27,6 +27,13 @@ export const VAULT_TYPES = ['Photo', 'Video', 'Graphic'] as const;
 export const VAULT_KINDS = ['Raw', 'Finished'] as const;
 export const VAULT_ORIENTATIONS = ['Vertical', 'Horizontal', 'Square'] as const;
 export const VAULT_RATINGS = ['Hero', 'Strong', 'Usable'] as const;
+/** The rating that says "looked at, and not worth keeping". It is
+ *  kept in the same column as the three above, so a file has one
+ *  verdict: a file marked this way is out of Unsorted and is not a
+ *  keeper, and is found under Everything. */
+export const NOT_KEEPER = 'Not a keeper';
+/** Everything a file can be rated, in the order it is offered. */
+export const VAULT_RATING_CHOICES = [...VAULT_RATINGS, NOT_KEEPER] as const;
 export const VAULT_SOURCES = [
   'Own shooter', 'Crowd', 'Other artist', 'Phone', 'Festival', 'Archive', 'Blueprint',
 ] as const;
@@ -35,7 +42,7 @@ export const VAULT_ROOTS = ['drop', 'finished', 'archive'] as const;
 export type VaultType = typeof VAULT_TYPES[number];
 export type VaultKind = typeof VAULT_KINDS[number];
 export type VaultOrientation = typeof VAULT_ORIENTATIONS[number];
-export type VaultRating = typeof VAULT_RATINGS[number];
+export type VaultRating = typeof VAULT_RATING_CHOICES[number];
 export type VaultSource = typeof VAULT_SOURCES[number];
 export type VaultRoot = typeof VAULT_ROOTS[number];
 
@@ -148,6 +155,29 @@ export function isIdsFolder(name: string | null | undefined): boolean {
   return /^_ids$/i.test(String(name ?? '').trim());
 }
 
+/**
+ * How folders are read.
+ *
+ *   1  A moment is named only by a dated folder ("2026-11-07 Name"),
+ *      or by Finished Content's own filing. Any other folder is a
+ *      guess for one of us to confirm. Shortcuts are passed over.
+ *   2  As 1, and a folder with no date in its name names the moment
+ *      too, so older footage filed any which way shows up under the
+ *      folder it is in, to be renamed in the Vault. Folder shortcuts
+ *      are followed, and Footage Drop and Finished Content are also
+ *      looked for one folder further down.
+ *
+ * The number a sync reads by. A dry run reads by 2 whatever this is.
+ */
+export const VAULT_RULES: 1 | 2 = 1;
+export type VaultRules = 1 | 2;
+
+/** Folder names that say how footage is filed, not what it is of. */
+const FILING = /^(photos?|pics?|pictures?|images?|stills?|videos?|vids?|clips?|footage|raw|raws|edits?|edited|exports?|finals?|selects?|proxies|proxy|audio|misc|miscellaneous|other|b[-\s]?roll|multi[-\s]?cam(\s+footage)?|cam(era)?\s*[a-z0-9]?|card\s*\d*|day\s*\d+|dcim|\d{3}[a-z_]{3,5}|new folder(\s*\(?\d+\)?)?|untitled folder(\s*\d+)?)$/i;
+
+/** Is this folder's name filing ("Photos", "Cam A"), not a name? */
+export const isFilingFolder = (name: string | null | undefined): boolean => FILING.test(String(name ?? '').replace(/\s+/g, ' ').trim());
+
 export interface Placement {
   kind: VaultKind;
   /** Filled in for a Finished file (Blueprint) and an Archive one
@@ -187,7 +217,7 @@ export interface Placement {
  * or one person's name far more often than it is the show, and one
  * guess for a whole shoot is one thing to confirm instead of forty.
  */
-export function placeFile(root: VaultRoot, folders: readonly string[], rootName: string | null = null): Placement {
+export function placeFile(root: VaultRoot, folders: readonly string[], rootName: string | null = null, rules: VaultRules = 1): Placement {
   const names = folders.map((f) => String(f ?? '').trim()).filter(Boolean);
   const kind: VaultKind = root === 'finished' ? 'Finished' : 'Raw';
   const source: VaultSource | null = root === 'finished' ? 'Blueprint' : root === 'archive' ? 'Archive' : null;
@@ -237,6 +267,16 @@ export function placeFile(root: VaultRoot, folders: readonly string[], rootName:
 
   const top = real.find((n) => !yearFolder(n) && !monthFolder(n)) ?? null;
   const guess = top ?? (root === 'archive' ? (String(rootName ?? '').trim() || null) : null);
+  if (rules === 2) {
+    // The folder the footage is in is its moment, date or no date:
+    // the first one down from the root that is a name and not filing.
+    // An Archive folder that is itself the shoot ("sunset service",
+    // with Photos and Video inside it) gives its own name.
+    const named = real.find((n) => !yearFolder(n) && !monthFolder(n) && !isFilingFolder(n)) ?? null;
+    const own = root === 'archive' ? (String(rootName ?? '').trim() || null) : null;
+    const show = named ?? own;
+    if (show) return { ...base, show: show.slice(0, MAX_SHOW_CHARS), guess: null, needsShow: false, date: null };
+  }
   return { ...base, show: null, guess, needsShow: true, date: null };
 }
 
@@ -533,10 +573,12 @@ export interface VaultUse {
 type Sortable = Pick<VaultFile, 'kind' | 'star' | 'rating'>;
 
 /** A Finished file, or a Raw one somebody starred or rated. */
-export const isKeeper = (f: Sortable): boolean => f.kind === 'Finished' || f.star || !!f.rating;
+/** Somebody looked at it and said no. That outranks a star. */
+export const isRejected = (f: Pick<Sortable, 'rating'>): boolean => f.rating === NOT_KEEPER;
+export const isKeeper = (f: Sortable): boolean => !isRejected(f) && (f.kind === 'Finished' || f.star || !!f.rating);
 
 /** A Raw file nobody has starred or rated. */
-export const isUnsorted = (f: Sortable & { missing?: boolean }): boolean => !isKeeper(f) && !f.missing;
+export const isUnsorted = (f: Sortable & { missing?: boolean }): boolean => !isKeeper(f) && !isRejected(f) && !f.missing;
 
 /* ── finding things ───────────────────────────────────────────── */
 
@@ -679,6 +721,7 @@ export function showGaps(files: readonly VaultFile[]): ShowGaps[] {
     let g = by.get(name);
     if (!g) { g = { show: name, date: null, photos: 0, vertical: 0, horizontal: 0, keepers: 0, unsorted: 0 }; by.set(name, g); }
     if (f.date && (!g.date || f.date > g.date)) g.date = f.date;
+    if (isRejected(f)) continue;
     if (!isKeeper(f)) { g.unsorted += 1; continue; }
     g.keepers += 1;
     if (f.type === 'Photo') g.photos += 1;
@@ -746,6 +789,13 @@ export const MAX_TAGS = 30;
 export const MAX_TAG_CHARS = 40;
 export const MAX_NOTES = 2000;
 export const MAX_SHOW_CHARS = 120;
+
+/** A moment's name as somebody typed it: one line, trimmed, capped.
+ *  Null for anything that is not a name. */
+export function cleanShowName(v: unknown): string | null {
+  const s = typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, MAX_SHOW_CHARS) : '';
+  return s || null;
+}
 /** How many files one request may change. The page sends more in
  *  several requests. */
 export const MAX_EDIT_IDS = 500;
@@ -830,9 +880,11 @@ export interface VaultEdit {
 }
 
 /** What a client may change. Everything else is ours. */
-export const CLIENT_VAULT_EDITS: readonly (keyof VaultEdit)[] = ['star', 'tagsAdd', 'tagsRemove', 'notes', 'rating'];
+// A client may say which of their own moments a file is from. The
+// route holds the name to the moments their Vault already has.
+export const CLIENT_VAULT_EDITS: readonly (keyof VaultEdit)[] = ['star', 'tagsAdd', 'tagsRemove', 'notes', 'rating', 'show'];
 export const ADMIN_VAULT_EDITS: readonly (keyof VaultEdit)[] = [
-  ...CLIENT_VAULT_EDITS, 'source', 'type', 'show', 'confirmShow', 'hold', 'used', 'madeFrom',
+  ...CLIENT_VAULT_EDITS, 'source', 'type', 'confirmShow', 'hold', 'used', 'madeFrom',
 ];
 
 /**
@@ -872,7 +924,7 @@ export function cleanVaultEdit(body: Record<string, unknown>, role: 'client' | '
         // A client rates and re-rates. Taking a rating off is ours:
         // it would drop a file we rated back out of their keepers.
         if (v === null) { if (role === 'admin') edit.rating = null; else rejected.push(key); }
-        else if (one(VAULT_RATINGS, v)) edit.rating = one(VAULT_RATINGS, v);
+        else if (one(VAULT_RATING_CHOICES, v)) edit.rating = one(VAULT_RATING_CHOICES, v);
         else rejected.push(key);
         break;
       case 'source':
@@ -884,7 +936,8 @@ export function cleanVaultEdit(body: Record<string, unknown>, role: 'client' | '
         if (one(VAULT_TYPES, v)) edit.type = one(VAULT_TYPES, v)!; else rejected.push(key);
         break;
       case 'show':
-        if (v === null) edit.show = null;
+        // "No moment, and stop asking" is ours to say.
+        if (v === null) { if (role === 'admin') edit.show = null; else rejected.push(key); }
         else if (typeof v === 'string' && v.replace(/\s+/g, ' ').trim()) edit.show = v.replace(/\s+/g, ' ').trim().slice(0, MAX_SHOW_CHARS);
         else rejected.push(key);
         break;

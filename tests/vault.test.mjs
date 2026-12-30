@@ -188,12 +188,25 @@ section('Vault · who may change what');
   const { cleanVaultEdit, cleanIds, cleanTag, cleanTags, mergeTags, CLIENT_VAULT_EDITS, ADMIN_VAULT_EDITS, MAX_EDIT_IDS, MAX_USE_IDS, isVaultId } = V;
   const everything = { star: true, tagsAdd: ['crowd'], tagsRemove: ['blurry'], notes: ' a note ', rating: 'Hero', source: 'Phone', type: 'Graphic', show: 'Revival', confirmShow: true, hold: { kind: 'item', id: 'a'.repeat(32) }, used: true, madeFrom: { id: 'b'.repeat(32), on: true } };
   const asClient = cleanVaultEdit(everything, 'client');
-  is('a client may star, tag, write notes and rate', asClient.edit, { star: true, tagsAdd: ['crowd'], tagsRemove: ['blurry'], notes: 'a note', rating: 'Hero' });
-  is('and everything else a client sends is dropped: Source, Type and Hold stay ours', asClient.rejected.sort(), ['confirmShow', 'hold', 'madeFrom', 'show', 'source', 'type', 'used']);
-  is('the list of what a client may change is exactly that', [...CLIENT_VAULT_EDITS], ['star', 'tagsAdd', 'tagsRemove', 'notes', 'rating']);
+  is('a client may star, tag, write notes, rate and say which moment', asClient.edit, { star: true, tagsAdd: ['crowd'], tagsRemove: ['blurry'], notes: 'a note', rating: 'Hero', show: 'Revival' });
+  is('a client cannot say "no moment, and stop asking": that is ours', [cleanVaultEdit({ show: null }, 'client'), cleanVaultEdit({ show: null }, 'admin').edit], [{ edit: {}, rejected: ['show'] }, { show: null }]);
+  is('and everything else a client sends is dropped: Source, Type and Hold stay ours', asClient.rejected.sort(), ['confirmShow', 'hold', 'madeFrom', 'source', 'type', 'used']);
+  is('the list of what a client may change is exactly that', [...CLIENT_VAULT_EDITS], ['star', 'tagsAdd', 'tagsRemove', 'notes', 'rating', 'show']);
   is('a client rates on the same scale, and cannot take a rating off or invent one',
      [cleanVaultEdit({ rating: 'Usable' }, 'client'), cleanVaultEdit({ rating: null }, 'client'), cleanVaultEdit({ rating: 'Amazing' }, 'client')],
      [{ edit: { rating: 'Usable' }, rejected: [] }, { edit: {}, rejected: ['rating'] }, { edit: {}, rejected: ['rating'] }]);
+  {
+    const k = (o) => ({ kind: 'Raw', star: false, rating: null, missing: false, ...o });
+    const no = k({ rating: V.NOT_KEEPER });
+    is('not a keeper: out of Unsorted, not a keeper, and a star or being Finished does not bring it back',
+       [V.isKeeper(no), V.isUnsorted(no), V.isKeeper(k({ rating: V.NOT_KEEPER, star: true })), V.isKeeper(k({ rating: V.NOT_KEEPER, kind: 'Finished' })), V.isUnsorted(k({}))],
+       [false, false, false, false, true]);
+    is('not a keeper: a client or one of us may say it, and it is the fourth choice',
+       [cleanVaultEdit({ rating: 'Not a keeper' }, 'client').edit, cleanVaultEdit({ rating: 'Not a keeper' }, 'admin').edit, [...V.VAULT_RATING_CHOICES]],
+       [{ rating: 'Not a keeper' }, { rating: 'Not a keeper' }, ['Hero', 'Strong', 'Usable', 'Not a keeper']]);
+    is('not a keeper: it counts as rated, so the next unrated file passes it over',
+       V.nextUnrated([{ id: 'a', rating: null }, { id: 'b', rating: V.NOT_KEEPER }, { id: 'c', rating: null }], 'a')?.id, 'c');
+  }
   {
     const u = (id, rating = null, missing = false) => ({ id, rating, missing });
     const l = [u('a', 'Hero'), u('b'), u('c', 'Usable'), u('d', null, true), u('e')];
@@ -259,7 +272,7 @@ async function facts(client, driveId, o = {}) {
 section('Vault · the store');
 {
   const db = await V.vaultDb({ VAULT_DB: new FakeD1() });
-  ok('the tables are made the first time the database is used', (await db.prepare(`SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name LIKE 'vault_%'`).first()).n === 6);
+  ok('the tables are made the first time the database is used', (await db.prepare(`SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name LIKE 'vault_%'`).first()).n === 8);
   const again = new FakeD1();
   await V.vaultDb({ VAULT_DB: again });
   const first = again.statements;
@@ -409,6 +422,7 @@ function drive(nodes) {
       ...(n.mime && n.mime !== FOLDER ? { createdTime: n.created ?? '2026-11-20T10:00:00Z', modifiedTime: n.modified ?? '2026-11-16T03:00:00Z', ...(state.noThumbs || n.noThumb ? {} : { thumbnailLink: `https://lh3.googleusercontent.com/drive-storage/${id}=s220` }) } : {}),
       ...(n.image ? { imageMediaMetadata: n.image } : {}),
       ...(n.video ? { videoMediaMetadata: n.video } : {}),
+      ...(n.target ? { shortcutDetails: { targetId: n.target, targetMimeType: node(n.target) ? (node(n.target).mime ?? FOLDER) : FOLDER } } : {}),
     };
   };
   const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -971,6 +985,124 @@ section('Vault · the service worker leaves it alone');
   ok('the page asks only its own Vault addresses and the preview route, and builds nothing with innerHTML', !/\.innerHTML|insertAdjacentHTML|document\.write/.test(page) && !/googleusercontent|googleapis/.test(page));
   ok('a web-sized picture is fetched whole before it is shown', /showWhole\(img, url\)/.test(page) && /showWhole\(img, poster\)/.test(page));
   ok('"Open original" is always there, and is the file’s own page in Drive', /orig\.href = driveFileLink\(f\.drive\)/.test(page) && /'Open original'/.test(page));
+}
+
+section('Vault · folders with no date, renaming, and the dry run');
+{
+  const p = (root, folders, name = null) => { const x = V.placeFile(root, folders, name, 2); return [x.show, x.needsShow, x.guess]; };
+  is('new rules: a dated folder reads exactly as it did', [V.placeFile('archive', ['2026-06-07 SUNSET SERVICE II', 'Photos'], 'Shows', 2), V.placeFile('finished', ['2026', '2026-11', 'Recap'], null, 2)],
+     [V.placeFile('archive', ['2026-06-07 SUNSET SERVICE II', 'Photos'], 'Shows'), V.placeFile('finished', ['2026', '2026-11', 'Recap'])]);
+  is('new rules: a folder with no date names the moment, by the folder under the root',
+     [p('archive', ['sunset service', 'Photos'], 'Old shows'), p('drop', ['Sunset Service 11.15']), p('archive', ['2024', 'Tour', 'Cam A'], 'Old')],
+     [['sunset service', false, null], ['Sunset Service 11.15', false, null], ['Tour', false, null]]);
+  is('new rules: filing folders are passed over, and an Archive folder that is itself the shoot gives its own name',
+     [p('archive', ['Photos'], 'sunset service'), p('archive', [], 'sunset service'), p('archive', ['Multicam Footage', 'Rich Haubrich'], 'sunset service'), p('drop', ['Photos', 'Faith Rave'])],
+     [['sunset service', false, null], ['sunset service', false, null], ['Rich Haubrich', false, null], ['Faith Rave', false, null]]);
+  is('new rules: a file loose in Footage Drop, or under filing only, still has no moment and is asked about',
+     [p('drop', []), p('drop', ['Photos'])], [[null, true, null], [null, true, 'Photos']]);
+  is('old rules are what a sync reads by until the switch is turned', [V.VAULT_RULES, V.placeFile('archive', ['sunset service'], 'Old').show, V.placeFile('archive', ['sunset service'], 'Old').guess], [1, null, 'sunset service']);
+  is('filing names', ['Photos', 'multi-cam', 'Multicam Footage', 'Cam A', 'Miscellaneous', 'DCIM', '100CANON', 'Rich Haubrich', 'Sunset Service', 'Content 2026'].map((n) => V.isFilingFolder(n)),
+     [true, true, true, true, true, true, true, false, false, false]);
+
+  const db = await V.vaultDb({ VAULT_DB: new FakeD1() });
+  const old = { show: 'sunset service', path: 'Old shows / sunset service', root: 'archive', rootId: 'ROOTARCH01', date: null, dateFrom: 'file' };
+  const f1 = await facts(SEAN, 'S1', old), f2 = await facts(SEAN, 'S2', old), f3 = await facts(SEAN, 'R1'), other = await facts(REBELZ, 'S1', old);
+  await V.insertFiles(db, SEAN, [f1, f2, f3], 'run1', 100);
+  await V.insertFiles(db, REBELZ, [other], 'run1', 100);
+  const shows = async (c) => (await V.listFiles(db, c, { admin: false })).map((f) => f.show).sort();
+  is('rename: every file under the old name takes the new one, and only this client’s',
+     [await V.renameShow(db, SEAN, 'sunset service', 'Sunset Service I', { now: 200, by: 'client' }), await shows(SEAN), await shows(REBELZ)],
+     [2, ['Revival After Dark', 'Sunset Service I', 'Sunset Service I'], ['sunset service']]);
+  is('rename: the folder is read as the new name from then on, so a file that arrives later joins it',
+     [(await V.factsFor(SEAN, { root: 'archive', id: 'ROOTARCH01', name: 'Old shows' }, { id: 'S9', name: 'n.jpg', mimeType: 'image/jpeg', folders: ['sunset service'] }, 2, await V.showRenames(db, SEAN))).show,
+      [...(await V.showNames(db, SEAN))].sort()], ['Sunset Service I', ['Revival After Dark', 'Sunset Service I']]);
+  await V.renameShow(db, SEAN, 'Sunset Service I', 'Sunset One', { now: 201, by: 'admin' });
+  is('rename: renamed again, the folder leads to the newest name', [(await V.showRenames(db, SEAN)).get('sunset service'), (await shows(SEAN))[2]], ['Sunset One', 'Sunset One']);
+  await V.renameShow(db, SEAN, 'Sunset One', 'sunset service', { now: 202, by: 'admin' });
+  is('rename: back to what the folder says leaves nothing to remember', [(await V.showRenames(db, SEAN)).has('sunset service'), (await shows(SEAN))[1]], [false, 'sunset service']);
+  is('rename: nothing for an empty or unchanged name', [await V.renameShow(db, SEAN, 'x', 'x', { now: 1, by: 'admin' }), await V.renameShow(db, SEAN, '', 'y', { now: 1, by: 'admin' }), V.cleanShowName('  a   b '), V.cleanShowName(''), V.cleanShowName(5)], [0, 0, 'a b', null, null]);
+
+  // The dry run: f1 starred, f3 as it is; Drive now also has two new
+  // files, one no longer has f2, and f1's folder reads differently.
+  await V.editFiles(db, SEAN, [f1.id], { star: true }, { now: 300, today: '2026-11-24' });
+  const guessed = await facts(SEAN, 'G1', { show: null, guess: 'Old tour', needsShow: true, root: 'archive', rootId: 'ROOTARCH01', path: 'Old shows / Old tour', date: null });
+  const unread = await facts(SEAN, 'U1', { rootId: 'ROOTGONE01' });
+  await V.insertFiles(db, SEAN, [guessed, unread], 'run1', 100);
+  await V.dryClear(db, SEAN);
+  await V.dryPut(db, SEAN, [
+    { driveId: 'S1', show: 'sunset service', needsShow: false, kind: 'Raw', rootId: 'ROOTARCH01', path: 'a' },
+    { driveId: 'R1', show: 'Revival After Dark', needsShow: false, kind: 'Raw', rootId: 'ROOTDROP01', path: 'b' },
+    { driveId: 'G1', show: 'Old tour', needsShow: false, kind: 'Raw', rootId: 'ROOTARCH01', path: 'c' },
+    { driveId: 'N1', show: 'Photos from a shortcut', needsShow: false, kind: 'Raw', rootId: 'ROOTARCH01', path: 'd' },
+    { driveId: 'N2', show: null, needsShow: true, kind: 'Finished', rootId: 'ROOTFIN01', path: 'e' },
+  ]);
+  const before = await V.listFiles(db, SEAN, { admin: true });
+  const r = await V.dryCompare(db, SEAN, ['ROOTARCH01', 'ROOTDROP01', 'ROOTFIN01']);
+  is('dry run: what shows now', r.before, { everything: 5, keepers: 1, unsorted: 4, noMoment: 1, needsMoment: 1, moments: 2 });
+  is('dry run: what would show, with stars kept, new files added, the missing one gone and the unread one left alone',
+     r.after, { everything: 6, keepers: 2, unsorted: 4, noMoment: 1, needsMoment: 1, moments: 4 });
+  is('dry run: the file that shows today and was not found is named, and one under a folder not read is not',
+     [r.gone.map((g) => g.name), r.unread, r.newFiles], [['S2.jpg'], 1, 2]);
+  is('dry run: a guess that becomes a moment is listed', r.renamed, [{ was: null, now: 'Old tour', n: 1 }]);
+  is('dry run: it changed nothing the Vault shows', await V.listFiles(db, SEAN, { admin: true }), before);
+  await V.dryClear(db, SEAN);
+  is('dry run: the scratch pad empties', (await db.prepare(`SELECT COUNT(*) AS n FROM vault_dry`).first()).n, 0);
+}
+
+section('Vault · the new reading of Drive, end to end');
+{
+  // MISHA's shape: the Drive Folder link points one folder too high.
+  // Sean's shape: a dated shoot whose Photos is a shortcut to a folder
+  // elsewhere, and old footage in folders with no date.
+  const SHORT = 'application/vnd.google-apps.shortcut';
+  const nodes = () => ({
+    TOPFOLDER001: { name: 'MISHA', shared: true },
+    INNERFOLDER1: { name: '01) MISHA × Blueprint', parent: 'TOPFOLDER001' },
+    INTERNAL0001: { name: '02) Blueprint Internal', parent: 'TOPFOLDER001' },
+    DROPFOLDER01: { name: 'Footage Drop', parent: 'INNERFOLDER1' },
+    SHOOTFOLDER1: { name: '2026-06-07 SUNSET SERVICE II', parent: 'DROPFOLDER01' },
+    shootclip001: clip('loose.mp4', 'SHOOTFOLDER1'),
+    photoslink01: { name: 'Photos', parent: 'SHOOTFOLDER1', mime: SHORT, target: 'ELSEWHERE001' },
+    looplink0001: { name: 'Back again', parent: 'ELSEWHERE001', mime: SHORT, target: 'ELSEWHERE001' },
+    deadlink0001: { name: 'Multicam', parent: 'SHOOTFOLDER1', mime: SHORT, target: 'NOTSHARED001' },
+    filelink0001: { name: 'a file shortcut', parent: 'SHOOTFOLDER1', mime: SHORT, target: 'shootclip001' },
+    ELSEWHERE001: { name: 'Photographer delivery', shared: true },
+    linkedphoto1: photo('via-shortcut.jpg', 'ELSEWHERE001'),
+    NOTSHARED001: { name: 'Private' },
+    hiddenclip01: clip('hidden.mp4', 'NOTSHARED001'),
+    OLDFOLDER001: { name: 'sunset service', parent: 'DROPFOLDER01' },
+    OLDPHOTOS001: { name: 'Photos', parent: 'OLDFOLDER001' },
+    oldphoto0001: photo('old.jpg', 'OLDPHOTOS001'),
+    loosefile001: photo('loose-in-drop.jpg', 'DROPFOLDER01'),
+  });
+  const rec = record({ slug: 'misha', client: { artist: 'MISHA', driveFolder: 'https://drive.google.com/drive/folders/TOPFOLDER001' }, archiveFolders: [] });
+  const mk = () => ({ VAULT_DB: new FakeD1(), REPORTS_BUCKET: new FakeR2(), GOOGLE_SERVICE_ACCOUNT_JSON: KEY, NOTION_TOKEN: 'a-token' });
+  const named = async (db) => Object.fromEntries((await V.listFiles(db, SEAN, { admin: true })).filter((f) => !f.missing).map((f) => [f.name, [f.show, !!f.needsShow]]));
+
+  const envOld = mk(), dbOld = await V.vaultDb(envOld), d1 = drive(nodes());
+  const old = await withFetch(d1, notion(), () => V.syncClient(envOld, rec, { now: 1_000_000 }));
+  is('as it reads today: with the link one folder too high, no Footage Drop is found and the Vault is empty', [Object.keys(await named(dbOld)), old.status.sources.some((s) => s.root === 'drop' && s.state === 'ok')], [[], false]);
+
+  // The dry run, against that same empty Vault.
+  let state = null, out = null;
+  await withFetch(d1, notion(), async () => { for (let i = 0; i < 50; i += 1) { out = await V.dryStep(envOld, rec, state); if (!out.ok || out.done) break; state = out.state; } });
+  is('dry run: finds Footage Drop one folder down, follows the folder shortcut once, and says which shortcut it could not follow',
+     [out.ok, out.done, out.roots, out.followed, out.notes.length, /Multicam/.test(out.notes.join(' ')) && /Finished Content/.test(out.notes.join(' '))], [true, true, [{ name: 'Footage Drop', files: 4 }], 1, 2, true]);
+  is('dry run: the counts, before and after', [out.report.before, out.report.after, out.report.gone, out.report.newFiles],
+     [{ everything: 0, keepers: 0, unsorted: 0, noMoment: 0, needsMoment: 0, moments: 0 }, { everything: 4, keepers: 0, unsorted: 4, noMoment: 1, needsMoment: 1, moments: 2 }, [], 4]);
+  is('dry run: the Vault itself is as it was', [Object.keys(await named(dbOld)), (await dbOld.prepare(`SELECT COUNT(*) AS n FROM vault_files`).first()).n], [[], 0]);
+  ok('dry run: Drive was only ever read', d1.calls.every((c) => c.method === 'GET' || c.host === 'oauth2.googleapis.com'));
+  is('dry run: a step that is not one of its own is refused', (await withFetch(d1, notion(), () => V.dryStep(envOld, rec, { roots: [{ root: 'drop', id: '../../x' }], queue: [] }))).ok, false);
+
+  // The same Drive, read by the new rules for real.
+  const envNew = mk(), dbNew = await V.vaultDb(envNew), d2 = drive(nodes());
+  const fresh = await withFetch(d2, notion(), () => V.syncClient(envNew, rec, { now: 1_000_000, rules: 2 }));
+  is('new rules, in a sync: what the dry run said is what a sync does', [fresh.ok, await named(dbNew)],
+     [true, { 'loose.mp4': ['SUNSET SERVICE II', false], 'loose-in-drop.jpg': [null, true], 'via-shortcut.jpg': ['SUNSET SERVICE II', false], 'old.jpg': ['sunset service', false] }]);
+  ok('new rules: a file behind a shortcut is filed under the shortcut’s own name', (await V.listFiles(dbNew, SEAN, { admin: true })).find((f) => f.name === 'via-shortcut.jpg').path === 'Footage Drop / 2026-06-07 SUNSET SERVICE II / Photos');
+  await V.renameShow(dbNew, SEAN, 'sunset service', 'Sunset Service I', { now: 2_000_000, by: 'client' });
+  await withFetch(d2, notion(), () => V.syncClient(envNew, rec, { now: 3_000_000, rules: 2 }));
+  is('a renamed moment keeps its name through the next sync', (await named(dbNew))['old.jpg'], ['Sunset Service I', false]);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

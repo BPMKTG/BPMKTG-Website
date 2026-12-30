@@ -151,7 +151,7 @@ export interface DriveItem {
   durationMs: number | null;
 }
 
-const ITEM_FIELDS = 'id,name,mimeType,size,createdTime,modifiedTime,thumbnailLink,parents,'
+const ITEM_FIELDS = 'id,name,mimeType,size,createdTime,modifiedTime,thumbnailLink,parents,shortcutDetails(targetId,targetMimeType),'
   + 'imageMediaMetadata(width,height,rotation,time),videoMediaMetadata(width,height,durationMillis)';
 
 const num = (v: unknown): number | null => {
@@ -182,8 +182,13 @@ export function shapeItem(f: any): DriveItem {
 /** How many folders are asked about in one question. */
 export const PARENTS_PER_ASK = 20;
 
+/** A shortcut to a folder: where it sits, what it is called there,
+ *  and the folder it points at. Nothing in Drive is changed by
+ *  following one. */
+export interface FolderLink { name: string; parent: string | null; target: string }
+
 export type Page =
-  | { ok: true; items: DriveItem[]; shortcuts: number; next: string | null }
+  | { ok: true; items: DriveItem[]; shortcuts: number; links: FolderLink[]; next: string | null }
   | { ok: false; note: string };
 
 /**
@@ -196,7 +201,7 @@ export async function listPage(token: string, parents: readonly string[], pageTo
   // Each id is checked to be letters, digits, dashes and underscores
   // before it is put between the quotes.
   const within = parents.filter((p) => ID.test(p)).map((p) => `'${p}' in parents`).join(' or ');
-  if (!within) return { ok: true, items: [], shortcuts: 0, next: null };
+  if (!within) return { ok: true, items: [], shortcuts: 0, links: [], next: null };
   const q = `(${within}) and trashed = false and (mimeType = '${FOLDER_MIME}' or mimeType = '${SHORTCUT_MIME}'`
     + ` or mimeType contains 'image/' or mimeType contains 'video/')`;
   const params = new URLSearchParams({
@@ -211,12 +216,23 @@ export async function listPage(token: string, parents: readonly string[], pageTo
   }
   if (got.status !== 200 || !got.json) return { ok: false, note: `Drive answered ${got.status || 'nothing'} while listing.` };
   const items: DriveItem[] = [];
+  const links: FolderLink[] = [];
   let shortcuts = 0;
   for (const f of Array.isArray(got.json.files) ? got.json.files : []) {
-    if (f?.mimeType === SHORTCUT_MIME) { shortcuts += 1; continue; }
+    if (f?.mimeType === SHORTCUT_MIME) {
+      shortcuts += 1;
+      const target = f?.shortcutDetails?.targetId;
+      if (f?.shortcutDetails?.targetMimeType === FOLDER_MIME && typeof target === 'string' && ID.test(target)) {
+        links.push({
+          name: String(f?.name ?? ''), target,
+          parent: Array.isArray(f?.parents) && typeof f.parents[0] === 'string' ? f.parents[0] : null,
+        });
+      }
+      continue;
+    }
     items.push(shapeItem(f));
   }
-  return { ok: true, items, shortcuts, next: typeof got.json.nextPageToken === 'string' ? got.json.nextPageToken : null };
+  return { ok: true, items, shortcuts, links, next: typeof got.json.nextPageToken === 'string' ? got.json.nextPageToken : null };
 }
 
 type Kids = { ok: true; items: DriveItem[]; shortcuts: number } | { ok: false; note: string };
@@ -296,7 +312,7 @@ export async function walkFolder(token: string, rootId: string, meter?: Meter): 
  * client's Drive Folder. Either may not be there.
  */
 export async function findSourceFolders(
-  token: string, driveFolderUrl: string | null, meter?: Meter,
+  token: string, driveFolderUrl: string | null, meter?: Meter, deep = false,
 ): Promise<{ look: FolderLook | null; drop: DriveFolder | null; finished: DriveFolder | null }> {
   const id = driveFolderId(driveFolderUrl);
   if (!id) return { look: null, drop: null, finished: null };
@@ -314,7 +330,29 @@ export async function findSourceFolders(
     const f = (got.json.files ?? []).find((x: any) => String(x?.name ?? '').replace(/\s+/g, ' ').trim().toLowerCase() === want);
     return f ? { id: String(f.id), name: String(f.name), shared: true } : null;
   };
-  return { look, drop: named(DROP_FOLDER), finished: named(FINISHED_FOLDER) };
+  let drop = named(DROP_FOLDER);
+  let finished = named(FINISHED_FOLDER);
+  // A Drive Folder link that points one folder too high: the two are
+  // looked for inside each folder it holds as well. The first found
+  // wins, and one found directly inside always does.
+  if (deep && (!drop || !finished)) {
+    const kids = (got.json.files ?? []).map((x: any) => String(x?.id ?? '')).filter((x: string) => ID.test(x)).slice(0, 100);
+    for (let i = 0; i < kids.length && (!drop || !finished); i += PARENTS_PER_ASK) {
+      const within = kids.slice(i, i + PARENTS_PER_ASK).map((p: string) => `'${p}' in parents`).join(' or ');
+      const more = await ask(token, `${DRIVE_FILES}?${new URLSearchParams({
+        q: `(${within}) and trashed = false and mimeType = '${FOLDER_MIME}'`,
+        fields: 'files(id,name)', pageSize: '1000', supportsAllDrives: 'true', includeItemsFromAllDrives: 'true',
+      })}`, meter);
+      if (more.status !== 200 || !more.json) break;
+      const below = (want: string): DriveFolder | null => {
+        const f = (more.json.files ?? []).find((x: any) => String(x?.name ?? '').replace(/\s+/g, ' ').trim().toLowerCase() === want);
+        return f ? { id: String(f.id), name: String(f.name), shared: true } : null;
+      };
+      drop = drop ?? below(DROP_FOLDER);
+      finished = finished ?? below(FINISHED_FOLDER);
+    }
+  }
+  return { look, drop, finished };
 }
 
 /* ── one file ─────────────────────────────────────────────────── */

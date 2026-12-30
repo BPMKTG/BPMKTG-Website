@@ -4901,3 +4901,12 @@ div.pt-pb-step-editing { border: 1px solid var(--pt-line); border-radius: var(--
 .vt-rate-by, .vt-rate-keys { font-size: .74rem; color: var(--pt-muted); }
 .vt-rate-keys { display: none; }
 @media (hover: hover) and (pointer: fine) { .vt-rate-keys { display: block; } }
+
+/* Vault: looked at, and not kept. */
+.vt-flag-no { background: var(--pt-tint-soft); color: var(--pt-muted); }
+.vt-rate-seg { flex-wrap: wrap; }
+.vt-rate-seg button { flex: 1 1 auto; white-space: nowrap; }
+
+/* Vault: rename a moment, and say which moment a file is from. */
+.vt-rename { display: inline-flex; align-items: center; gap: 6px; }
+.vt-sheet-note { margin: 8px 0 0; font-size: .82rem; color: var(--pt-muted); }

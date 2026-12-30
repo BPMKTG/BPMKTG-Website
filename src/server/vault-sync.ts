@@ -41,8 +41,8 @@
 
 import { THUMB_PX, driveFileId, previewKey } from '../data/preview';
 import {
-  ROOT_LABEL, SYNC_QUIET_MS, fileDate, matchMoments, placeFile, vaultOrientation, vaultType,
-  type SourceState, type VaultMoment, type VaultRoot, type VaultSourceStatus, type VaultSyncStatus,
+  ROOT_LABEL, SYNC_QUIET_MS, VAULT_RULES, fileDate, matchMoments, placeFile, vaultOrientation, vaultType,
+  type SourceState, type VaultRules, type VaultMoment, type VaultRoot, type VaultSourceStatus, type VaultSyncStatus,
 } from '../data/vault';
 import {
   CONTENT_DB, fetchCalendar, fetchPortalRecords, queryAll, readCheckbox, readDate, readMultiSelect, readSelect, readText,
@@ -55,7 +55,7 @@ import { readManifest } from './slides';
 import {
   LIVE_PHASES, allSyncRows, beatSync, claimNewRaw, clientKey, countNeedingThumbs, countSeen, endSync, fileIdsByDrive,
   filesNeedingThumbs, insertFiles, linkRows, listMade, loadIndex, markSeen, markUnseenMissing, reconcileUses, refreshFiles,
-  releaseStep, saveLinks, saveThumbs, syncRow, takeStep, vaultDb, vaultFileId,
+  releaseStep, saveLinks, saveThumbs, showRenames, syncRow, takeStep, vaultDb, vaultFileId,
   type D1Like, type FileFacts, type PostUse, type SyncRow, type VaultDbEnv,
 } from './vault-db';
 import {
@@ -162,8 +162,13 @@ export function syncStatus(row: SyncRow | null, o: { now: number; email?: string
 interface Root { root: VaultRoot; id: string; name: string }
 
 /** Everything a sync fills in by itself about one file. */
-export async function factsFor(client: string, root: Root, f: WalkedFile): Promise<FileFacts> {
-  const place = placeFile(root.root, f.folders, root.name);
+export async function factsFor(
+  client: string, root: Root, f: WalkedFile, rules: VaultRules = 1, renames?: ReadonlyMap<string, string>,
+): Promise<FileFacts> {
+  const read = placeFile(root.root, f.folders, root.name, rules);
+  // A moment renamed in the Vault keeps its new name for every file
+  // its folder holds, the ones that arrive later included.
+  const place = read.show && renames?.has(read.show) ? { ...read, show: renames.get(read.show) as string } : read;
   const when = fileDate(place.date, f.taken, f.createdTime, f.modifiedTime);
   return {
     id: await vaultFileId(client, f.id),
@@ -385,6 +390,8 @@ export interface SyncOptions {
   clock?: () => number;
   callBudget?: number;
   stepMs?: number;
+  /** How folders are read: see VAULT_RULES. */
+  rules?: VaultRules;
 }
 
 /** A sync stopped for a reason worth saying. */
@@ -397,6 +404,9 @@ interface ListState {
   roots: Array<Root & { files: number }>;
   /** Folders still to be read. */
   queue: Array<{ id: string; root: number; folders: string[] }>;
+  /** Folders reached through a shortcut, so one is read once and a
+   *  shortcut that leads back to itself goes nowhere. */
+  linked?: string[];
   /** The folders being read now, and Drive's marker for the next
    *  page of them. */
   at: { ids: Array<{ id: string; folders: string[] }>; root: number; token: string | null } | null;
@@ -432,6 +442,7 @@ export async function syncClient(env: VaultEnv, record: ClientRecord, opts: Sync
   }
   const run = taken.row.run as string;
 
+  const rules: VaultRules = opts.rules ?? VAULT_RULES;
   const meter: Meter = { calls: 0 };
   const spent = (): boolean => meter.calls >= (opts.callBudget ?? CALL_BUDGET) || clock() - started >= (opts.stepMs ?? STEP_MS);
   let phase = taken.row.phase ?? 'listing';
@@ -455,7 +466,7 @@ export async function syncClient(env: VaultEnv, record: ClientRecord, opts: Sync
       if (!state || !Array.isArray(state.roots)) {
         sources = [];
         const roots: Root[] = [];
-        const found = await findSourceFolders(g.token, record.client.driveFolder, meter);
+        const found = await findSourceFolders(g.token, record.client.driveFolder, meter, rules === 2);
         const top: SourceState = !record.client.driveFolder ? 'not_set'
           : !found.look ? 'not_found'
           : found.look.ok ? 'ok'
@@ -492,6 +503,7 @@ export async function syncClient(env: VaultEnv, record: ClientRecord, opts: Sync
       }
       const list = state as ListState;
       const index = await loadIndex(db, client);
+      const renames = await showRenames(db, client);
 
       while ((list.at || list.queue.length) && !spent()) {
         if (!list.at) {
@@ -524,7 +536,7 @@ export async function syncClient(env: VaultEnv, record: ClientRecord, opts: Sync
             list.folders += 1;
             continue;
           }
-          const f = await factsFor(client, root, { ...item, folders: above } as WalkedFile);
+          const f = await factsFor(client, root, { ...item, folders: above } as WalkedFile, rules, renames);
           const row = index.get(f.id);
           // A file reached through two roots (an Archive folder that
           // sits inside Footage Drop) belongs to the first.
@@ -557,6 +569,18 @@ export async function syncClient(env: VaultEnv, record: ClientRecord, opts: Sync
         await markSeen(db, client, seen, run, clock());
         counts.updated += changed.length;
         counts.shortcuts += page.shortcuts;
+        if (rules === 2) {
+          // A shortcut to a folder is read as the folder it points
+          // at, filed under the shortcut's own name where it sits.
+          const linked = (list.linked ??= []);
+          for (const link of page.links) {
+            if (linked.includes(link.target) || list.roots.some((r) => r.id === link.target)) continue;
+            if (list.folders >= MAX_FOLDERS) throw new SyncStop(`${rootLabel(root)}: more than ${MAX_FOLDERS} folders under one root.`);
+            linked.push(link.target);
+            list.queue.push({ id: link.target, root: at.root, folders: [...((link.parent && pathOf.get(link.parent)) || []), link.name] });
+            list.folders += 1;
+          }
+        }
         list.at = page.next ? { ...at, token: page.next } : null;
         for (const s of sources) {
           const r = list.roots.find((x) => s.link?.endsWith(x.id));

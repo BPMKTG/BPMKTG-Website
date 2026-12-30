@@ -28,7 +28,8 @@
 import { previewUrl, type ItemPreview } from '../data/preview';
 import { driveFileLink } from '../data/slides';
 import {
-  MAX_EDIT_IDS, MAX_USE_IDS, NO_SHOW, ROOT_LABEL, VAULT_ORIENTATIONS, VAULT_RATINGS, VAULT_SOURCES, VAULT_TYPES,
+  MAX_EDIT_IDS, MAX_USE_IDS, NOT_KEEPER, NO_SHOW, ROOT_LABEL, VAULT_ORIENTATIONS, VAULT_RATING_CHOICES, VAULT_SOURCES, VAULT_TYPES,
+  isUnsorted,
   VAULT_VIEWS, cleanTag, durationLabel, isKeeper, matchesFilter, newFilesLabel, searchText, showGaps, sizeLabel,
   nextUnrated, ratedByLabel, sortFiles, syncLineFor, thumbUrl, useTitle, vaultDateLabel, viewById,
   type Playable, type ShowGaps, type VaultFile, type VaultFilter, type VaultSyncStatus, type VaultUse, type VaultView,
@@ -488,7 +489,7 @@ export function mountVault(root: HTMLElement, o: VaultOptions): VaultMount {
     add('type', 'Type', VAULT_TYPES.map((t) => [t, t]));
     add('o', 'Orientation', VAULT_ORIENTATIONS.map((t) => [t, t]));
     add('show', 'Moment', [...shows.map((s): [string, string] => [s, s]), [NO_SHOW, NO_SHOW]]);
-    add('rating', 'Rating', [...VAULT_RATINGS.map((t): [string, string] => [t, t]), ['none', 'Not rated']]);
+    add('rating', 'Rating', [...VAULT_RATING_CHOICES.map((t): [string, string] => [t, t]), ['none', 'Not rated']]);
     add('source', 'Source', [...VAULT_SOURCES.map((t): [string, string] => [t, t]), ['none', 'No source']]);
     if (tags.length) add('tag', 'Tag', tags.map((t) => [t, t]));
     add('used', 'Used', [['used', 'Used'], ['never', 'Never posted']]);
@@ -521,7 +522,7 @@ export function mountVault(root: HTMLElement, o: VaultOptions): VaultMount {
     const flags = el('span', 'vt-flags');
     if (f.missing) flags.appendChild(el('span', 'vt-flag vt-flag-bad', 'Missing'));
     if (f.un) flags.appendChild(el('span', 'vt-flag vt-flag-un', 'Unreleased'));
-    if (f.rating) flags.appendChild(el('span', `vt-flag vt-flag-${f.rating.toLowerCase()}`, f.rating));
+    if (f.rating) flags.appendChild(el('span', `vt-flag vt-flag-${f.rating === NOT_KEEPER ? 'no' : f.rating.toLowerCase()}`, f.rating));
     if (f.held) flags.appendChild(el('span', 'vt-flag vt-flag-held', 'Held'));
     if (f.used > 0) flags.appendChild(el('span', 'vt-flag vt-flag-used', 'Used'));
     return flags;
@@ -682,6 +683,21 @@ export function mountVault(root: HTMLElement, o: VaultOptions): VaultMount {
     title.append(el('h2', undefined, name));
     if (g?.date) title.appendChild(el('span', 'vt-show-date', vaultDateLabel(g.date)));
     row.appendChild(title);
+    if (name === NO_SHOW) {
+      // Files that are filed under no moment. Never hidden: they are
+      // the last group, and each can be given a moment in its viewer.
+      box.dataset.tour = 'vault.noMoment';
+      title.appendChild(tourSlot('vault.noMoment'));
+    } else if (files.some((f) => f.show === name && !f.mid && !f.missing)) {
+      // Named by its folder, not by the calendar: so the name is
+      // theirs to change. Footage from before Blueprint is all this.
+      const wrap = el('span', 'vt-rename');
+      wrap.dataset.tour = 'vault.rename';
+      const b = button('pt-btn pt-btn-sm', 'Rename', () => renameSheet(name));
+      b.dataset.rename = name;
+      wrap.append(b, tourSlot('vault.rename'));
+      row.appendChild(wrap);
+    }
     if (admin && name !== NO_SHOW) {
       const at = announced[name];
       if (at) row.appendChild(el('span', 'vt-announced', `Announced ${ago(at)}`));
@@ -863,7 +879,7 @@ export function mountVault(root: HTMLElement, o: VaultOptions): VaultMount {
     add('Star', () => { void save(picked, { star: true }, `${plural(n, 'file')} starred`); });
     add('Tag', () => tagSheet(picked));
     if (admin) {
-      add('Rate', () => chooseSheet('Rate', [...VAULT_RATINGS, 'Not rated'], (v) => save(picked, { rating: v === 'Not rated' ? null : v }, `${plural(n, 'file')} rated`)));
+      add('Rate', () => chooseSheet('Rate', [...VAULT_RATING_CHOICES, 'Not rated'], (v) => save(picked, { rating: v === 'Not rated' ? null : v }, `${plural(n, 'file')} rated`)));
       add('Source', () => chooseSheet('Source', [...VAULT_SOURCES, 'No source'], (v) => save(picked, { source: v === 'No source' ? null : v }, `Source set on ${plural(n, 'file')}`)));
       add('Moment', () => showSheet(picked));
       add('Hold for', () => holdSheet(picked));
@@ -935,6 +951,33 @@ export function mountVault(root: HTMLElement, o: VaultOptions): VaultMount {
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); void go(); } });
     s.body.append(list, input, button('pt-btn pt-btn-primary vt-sheet-go', 'Set moment', () => { void go(); }));
     input.focus();
+  }
+
+  /** Rename a moment that is named by its folder. Every file under
+   *  it takes the new name; nothing in Drive is renamed. */
+  function renameSheet(from: string): void {
+    const s = openSheet('Rename this moment');
+    const input = el('input', 'pt-input');
+    input.type = 'text';
+    input.value = from;
+    input.maxLength = 120;
+    input.setAttribute('aria-label', 'Moment name');
+    const note = el('p', 'vt-sheet-note', 'Every file in it takes the new name. Nothing in your Drive is renamed.');
+    const go = async (): Promise<void> => {
+      const to = input.value.replace(/\s+/g, ' ').trim();
+      if (!to || to === from) { s.close(); return; }
+      s.close();
+      const got = await ask(`${base}/rename`, { from, to });
+      if (!alive) return;
+      if (got.status !== 200 || !got.json?.ok) { toast(got.status === 429 ? 'That is a lot of changes at once. Wait a moment and try again.' : 'That did not save. Try again.', true); return; }
+      if (extra.show === from) extra = { ...extra, show: to };
+      await load();
+      toast(`Renamed to ${to}`);
+    };
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); void go(); } });
+    s.body.append(input, note, button('pt-btn pt-btn-primary vt-sheet-go', 'Save name', () => { void go(); }));
+    input.focus();
+    input.select();
   }
 
   function moreSheet(ids: readonly string[]): void {
@@ -1162,7 +1205,7 @@ export function mountVault(root: HTMLElement, o: VaultOptions): VaultMount {
       // A client sorting their own files: 1, 2 or 3 rates this one
       // and goes on to the next that has no rating.
       if (!admin && !e.metaKey && !e.ctrlKey && !e.altKey) {
-        const r = VAULT_RATINGS[Number(e.key) - 1];
+        const r = VAULT_RATING_CHOICES[Number(e.key) - 1];
         if (r && /^[1-9]$/.test(e.key)) { e.preventDefault(); void rateAndGo(r); }
       }
     };
@@ -1404,7 +1447,7 @@ export function mountVault(root: HTMLElement, o: VaultOptions): VaultMount {
         );
         box.appendChild(head);
         const seg = el('div', 'pt-seg vt-seg vt-rate-seg');
-        VAULT_RATINGS.forEach((r, n) => {
+        VAULT_RATING_CHOICES.forEach((r, n) => {
           const b = button('', r, () => {
             if (f.rating === r) return;
             void save([f.id], { rating: r }).then(() => drawSide(byId.get(f.id) ?? f));
@@ -1416,7 +1459,7 @@ export function mountVault(root: HTMLElement, o: VaultOptions): VaultMount {
         box.appendChild(seg);
         const by = ratedByLabel(f, 'client');
         if (by) box.appendChild(el('span', 'vt-rate-by', by));
-        else if (!f.rating) box.appendChild(el('span', 'vt-rate-keys', 'On a computer, press 1, 2 or 3.'));
+        else if (!f.rating) box.appendChild(el('span', 'vt-rate-keys', 'On a computer, press 1, 2, 3 or 4.'));
         return box;
       };
       if (!admin && !f.missing && !f.rating) side.appendChild(rateBox());
@@ -1463,6 +1506,24 @@ export function mountVault(root: HTMLElement, o: VaultOptions): VaultMount {
       acts.appendChild(tourSlot('vault.viewer.actions'));
       side.appendChild(acts);
       if (!admin && !f.missing && f.rating) side.appendChild(rateBox());
+      // Which of their own moments it came from. Theirs to say, from
+      // the moments their Vault already has.
+      if (!admin && !f.missing) {
+        const names = [...new Set(files.filter((x) => x.show && !x.missing).map((x) => x.show as string))].sort((a, b) => a.localeCompare(b));
+        if (names.length) {
+          const box = el('label', 'vt-field vt-moment-pick');
+          box.appendChild(el('span', 'pt-field-label', 'Moment'));
+          const sel = el('select', 'pt-select pt-select-wide');
+          if (!f.show) sel.appendChild(option('', 'No moment yet', true));
+          for (const n of names) sel.appendChild(option(n, n, n === f.show));
+          sel.addEventListener('change', () => {
+            if (!sel.value || sel.value === f.show) return;
+            void save([f.id], { show: sel.value }, `Moment set to ${sel.value}`).then(() => drawSide(byId.get(f.id) ?? f));
+          });
+          box.appendChild(sel);
+          side.appendChild(box);
+        }
+      }
       // A rating on a file that has gone from Drive is still said.
       if (!admin && f.missing && f.rating) { const gone = el('div', 'vt-facts'); const row = el('div', 'vt-fact'); row.append(el('span', 'vt-fact-l', 'Rating'), el('span', 'vt-fact-v', f.rating)); gone.appendChild(row); side.appendChild(gone); }
 
@@ -1523,7 +1584,7 @@ export function mountVault(root: HTMLElement, o: VaultOptions): VaultMount {
         const rate = el('div', 'vt-field');
         rate.appendChild(el('span', 'pt-field-label', 'Rating'));
         const seg = el('div', 'pt-seg vt-seg');
-        for (const r of VAULT_RATINGS) {
+        for (const r of VAULT_RATING_CHOICES) {
           const b = button('', r, () => { void save([f.id], { rating: f.rating === r ? null : r }).then(() => drawSide(byId.get(f.id) ?? f)); });
           b.setAttribute('aria-pressed', String(f.rating === r));
           seg.appendChild(b);
@@ -1905,7 +1966,7 @@ export function momentVaultBlock(o: { slug: string; momentId: string; title: str
     gap(g?.vertical ?? 0, 'Vertical video');
     gap(g?.horizontal ?? 0, 'Horizontal video');
     body.appendChild(strip);
-    const unsorted = files.filter((f) => !isKeeper(f)).length;
+    const unsorted = files.filter((f) => isUnsorted(f)).length;
     body.appendChild(el('p', 'vt-moment-note', `${plural(files.length, 'file')}${unsorted ? `, ${unsorted.toLocaleString('en-US')} still unsorted` : ''}.`));
     const grid = el('div', 'vt-moment-thumbs');
     for (const f of files.slice(0, 8)) {

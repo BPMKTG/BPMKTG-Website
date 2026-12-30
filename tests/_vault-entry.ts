@@ -4,6 +4,7 @@ export * from '../src/data/vault';
 export * from '../src/server/vault-db';
 export * from '../src/server/vault-drive';
 export * from '../src/server/vault-sync';
+export * from '../src/server/vault-dry';
 export * from '../src/server/vault';
 export { folderLinks } from '../src/server/google-drive';
 export { CLIENT_FIELDS } from '../src/data/portal';

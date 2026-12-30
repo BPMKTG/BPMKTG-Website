@@ -54,7 +54,7 @@ export const VAULT_DB_BINDING = 'VAULT_DB';
 
 /* ── the tables ───────────────────────────────────────────────── */
 
-export const SCHEMA_VERSION = '3';
+export const SCHEMA_VERSION = '4';
 
 export const SCHEMA: readonly string[] = [
   `CREATE TABLE IF NOT EXISTS vault_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)`,
@@ -141,6 +141,30 @@ export const SCHEMA: readonly string[] = [
      show TEXT NOT NULL,
      announced_at INTEGER,
      PRIMARY KEY (client, show)
+   )`,
+  // A moment renamed in the Vault: the name its folder gives, and the
+  // name it goes by. Read by every sync, so files that arrive later
+  // in the same folder take the new name too.
+  `CREATE TABLE IF NOT EXISTS vault_renames (
+     client TEXT NOT NULL,
+     from_show TEXT NOT NULL,
+     to_show TEXT NOT NULL,
+     by TEXT,
+     at INTEGER,
+     PRIMARY KEY (client, from_show)
+   )`,
+  // A dry run's scratch pad: what a reading of Drive by new rules
+  // would file each file as. Nothing reads it but the dry run, and
+  // the dry run empties it before it starts.
+  `CREATE TABLE IF NOT EXISTS vault_dry (
+     client TEXT NOT NULL,
+     drive_id TEXT NOT NULL,
+     show TEXT,
+     needs_show INTEGER NOT NULL DEFAULT 0,
+     kind TEXT NOT NULL,
+     root_id TEXT NOT NULL DEFAULT '',
+     path TEXT NOT NULL DEFAULT '',
+     PRIMARY KEY (client, drive_id)
    )`,
   `CREATE TABLE IF NOT EXISTS vault_sync (
      client TEXT PRIMARY KEY,
@@ -431,6 +455,163 @@ export async function refreshFiles(db: D1Like, client: string, rows: readonly Fi
          missing = 0, missing_at = NULL, updated_at = ?3`),
     ).bind(client, JSON.stringify(part.map(flat)), now).run();
   }
+}
+
+/* ── a moment renamed in the Vault ────────────────────────────── */
+
+/** Folder name to the name it goes by, for one client. */
+export async function showRenames(db: D1Like, client: string): Promise<Map<string, string>> {
+  const got = await db.prepare(`SELECT from_show, to_show FROM vault_renames WHERE client = ?1`).bind(client)
+    .all<{ from_show: string; to_show: string }>();
+  return new Map((got.results ?? []).map((r) => [r.from_show, r.to_show]));
+}
+
+/** Every name a client's files go by: a Moment's title where a file
+ *  is linked to one, its folder's name where it is not. */
+export async function showNames(db: D1Like, client: string): Promise<string[]> {
+  const got = await db.prepare(
+    `SELECT DISTINCT COALESCE(moment_title, show) AS name FROM vault_files
+      WHERE client = ?1 AND missing = 0 AND COALESCE(moment_title, show) IS NOT NULL`,
+  ).bind(client).all<{ name: string }>();
+  return (got.results ?? []).map((r) => r.name).filter(Boolean);
+}
+
+/**
+ * Rename a moment that is named by its folder.
+ *
+ * Every file filed under the old name takes the new one, and the pair
+ * is written down so the next sync reads the folder as the new name.
+ * A file linked to a Moment on the calendar goes by that Moment's
+ * title and is not touched: its name is changed on the calendar.
+ * Nothing in Drive is renamed. Returns how many files changed.
+ */
+export async function renameShow(
+  db: D1Like, client: string, from: string, to: string, o: { now: number; by: 'client' | 'admin' },
+): Promise<number> {
+  if (!from || !to || from === to) return 0;
+  const res = await db.prepare(
+    `UPDATE vault_files SET show = ?3, updated_at = ?4 WHERE client = ?1 AND show = ?2 AND moment_id IS NULL`,
+  ).bind(client, from, to, o.now).run();
+  await db.batch([
+    // A name that was itself a rename now leads to the newest one.
+    db.prepare(`UPDATE vault_renames SET to_show = ?3, by = ?4, at = ?5 WHERE client = ?1 AND to_show = ?2`).bind(client, from, to, o.by, o.now),
+    db.prepare(
+      `INSERT INTO vault_renames (client, from_show, to_show, by, at) VALUES (?1, ?2, ?3, ?4, ?5)
+       ON CONFLICT(client, from_show) DO UPDATE SET to_show = excluded.to_show, by = excluded.by, at = excluded.at`,
+    ).bind(client, from, to, o.by, o.now),
+    // Renamed back to what the folder says: nothing left to remember.
+    db.prepare(`DELETE FROM vault_renames WHERE client = ?1 AND from_show = to_show`).bind(client),
+    db.prepare(
+      `UPDATE vault_shows SET show = ?3 WHERE client = ?1 AND show = ?2
+          AND NOT EXISTS (SELECT 1 FROM vault_shows s WHERE s.client = ?1 AND s.show = ?3)`,
+    ).bind(client, from, to),
+  ]);
+  return Number(res?.meta?.changes) || 0;
+}
+
+/* ── a dry run's scratch pad ──────────────────────────────────── */
+
+export interface DryRow { driveId: string; show: string | null; needsShow: boolean; kind: string; rootId: string; path: string }
+
+export async function dryClear(db: D1Like, client: string): Promise<void> {
+  await db.prepare(`DELETE FROM vault_dry WHERE client = ?1`).bind(client).run();
+}
+
+export async function dryPut(db: D1Like, client: string, rows: readonly DryRow[]): Promise<void> {
+  for (let i = 0; i < rows.length; i += 400) {
+    await db.prepare(
+      `INSERT INTO vault_dry (client, drive_id, show, needs_show, kind, root_id, path)
+       SELECT ?1, json_extract(j.value, '$.driveId'), json_extract(j.value, '$.show'), json_extract(j.value, '$.needsShow'),
+              json_extract(j.value, '$.kind'), json_extract(j.value, '$.rootId'), json_extract(j.value, '$.path')
+         FROM json_each(?2) j WHERE true
+       ON CONFLICT(client, drive_id) DO NOTHING`,
+    ).bind(client, JSON.stringify(rows.slice(i, i + 400).map((r) => ({ ...r, needsShow: r.needsShow ? 1 : 0 })))).run();
+  }
+}
+
+/**
+ * What the Vault shows now, against what it would show if Drive were
+ * read as the scratch pad has it. Reads only.
+ *
+ * "After" keeps every star, rating and hand-set name as it is: a new
+ * reading changes which files there are and what moment they are
+ * filed under, and nothing else. A file linked to a Moment on the
+ * calendar keeps that Moment's title.
+ */
+export async function dryCompare(db: D1Like, client: string, readRoots: readonly string[]): Promise<Record<string, unknown>> {
+  const KEEP = `COALESCE(f.rating, '') <> 'Not a keeper' AND (f.kind = 'Finished' OR f.starred = 1 OR f.rating IS NOT NULL)`;
+  const UNSORTED = `f.kind <> 'Finished' AND f.starred = 0 AND f.rating IS NULL`;
+  // A file this reading did not reach because its folder could not be
+  // read stays exactly as it is.
+  const AFTER_SHOW = `CASE WHEN f.moment_title IS NOT NULL THEN f.moment_title WHEN f.show_by = 'hand' OR d.drive_id IS NULL THEN f.show ELSE d.show END`;
+  const STAYS = `FROM vault_files f LEFT JOIN vault_dry d ON d.client = f.client AND d.drive_id = f.drive_id
+      WHERE f.client = ?1 AND f.missing = 0 AND NOT (d.drive_id IS NULL AND f.root_id IN (SELECT value FROM json_each(?2)))`;
+  const one = async <T>(sql: string, ...b: unknown[]): Promise<T | null> => db.prepare(sql).bind(client, ...b).first<T>();
+  const all = async <T>(sql: string, ...b: unknown[]): Promise<T[]> => (await db.prepare(sql).bind(client, ...b).all<T>()).results ?? [];
+  const roots = JSON.stringify(readRoots);
+
+  const before = await one<Record<string, number>>(
+    `SELECT COUNT(*) AS everything,
+            SUM(CASE WHEN ${KEEP} THEN 1 ELSE 0 END) AS keepers,
+            SUM(CASE WHEN ${UNSORTED} THEN 1 ELSE 0 END) AS unsorted,
+            SUM(CASE WHEN COALESCE(f.moment_title, f.show) IS NULL THEN 1 ELSE 0 END) AS noMoment,
+            SUM(CASE WHEN f.needs_show = 1 AND f.moment_id IS NULL THEN 1 ELSE 0 END) AS needsMoment,
+            COUNT(DISTINCT COALESCE(f.moment_title, f.show)) AS moments
+       FROM vault_files f WHERE f.client = ?1 AND f.missing = 0`);
+  // Files the Vault has now, as they would be filed.
+  const kept = await one<Record<string, number>>(
+    `SELECT COUNT(*) AS everything,
+            SUM(CASE WHEN ${KEEP} THEN 1 ELSE 0 END) AS keepers,
+            SUM(CASE WHEN ${UNSORTED} THEN 1 ELSE 0 END) AS unsorted,
+            SUM(CASE WHEN ${AFTER_SHOW} IS NULL THEN 1 ELSE 0 END) AS noMoment,
+            SUM(CASE WHEN f.moment_id IS NOT NULL THEN 0
+                     WHEN f.show_by = 'hand' OR d.drive_id IS NULL THEN f.needs_show
+                     ELSE d.needs_show END) AS needsMoment
+       ${STAYS}`, roots);
+  // Files Drive has that the Vault does not.
+  const fresh = await one<Record<string, number>>(
+    `SELECT COUNT(*) AS everything,
+            SUM(CASE WHEN d.kind = 'Finished' THEN 1 ELSE 0 END) AS keepers,
+            SUM(CASE WHEN d.kind <> 'Finished' THEN 1 ELSE 0 END) AS unsorted,
+            SUM(CASE WHEN d.show IS NULL THEN 1 ELSE 0 END) AS noMoment,
+            SUM(d.needs_show) AS needsMoment
+       FROM vault_dry d
+      WHERE d.client = ?1 AND NOT EXISTS (SELECT 1 FROM vault_files f WHERE f.client = d.client AND f.drive_id = d.drive_id AND f.missing = 0)`);
+  // Files the Vault shows now that this reading did not find. Only
+  // under folders this reading read: a folder that could not be read
+  // says nothing about its files, exactly as in a sync.
+  const gone = await all<{ path: string; name: string }>(
+    `SELECT f.path, f.name FROM vault_files f
+      WHERE f.client = ?1 AND f.missing = 0 AND f.root_id IN (SELECT value FROM json_each(?2))
+        AND NOT EXISTS (SELECT 1 FROM vault_dry d WHERE d.client = f.client AND d.drive_id = f.drive_id)
+      ORDER BY f.path, f.name LIMIT 500`, roots);
+  const unread = await one<{ n: number }>(
+    `SELECT COUNT(*) AS n FROM vault_files f
+      WHERE f.client = ?1 AND f.missing = 0 AND f.root_id NOT IN (SELECT value FROM json_each(?2))`, roots);
+  const momentsAfter = await one<{ n: number }>(
+    `SELECT COUNT(*) AS n FROM (
+       SELECT ${AFTER_SHOW} AS s ${STAYS}
+       UNION
+       SELECT d.show AS s FROM vault_dry d
+        WHERE d.client = ?1 AND NOT EXISTS (SELECT 1 FROM vault_files f WHERE f.client = d.client AND f.drive_id = d.drive_id AND f.missing = 0)
+     ) WHERE s IS NOT NULL`, roots);
+  // Files whose moment would read differently, grouped.
+  const renamed = await all<{ was: string | null; now: string | null; n: number }>(
+    `SELECT COALESCE(f.moment_title, f.show) AS was, ${AFTER_SHOW} AS now, COUNT(*) AS n
+       FROM vault_files f JOIN vault_dry d ON d.client = f.client AND d.drive_id = f.drive_id
+      WHERE f.client = ?1 AND f.missing = 0 AND COALESCE(f.moment_title, f.show) IS NOT ${AFTER_SHOW}
+      GROUP BY 1, 2 ORDER BY n DESC LIMIT 200`);
+  const added = await all<{ show: string | null; kind: string; n: number }>(
+    `SELECT d.show AS show, d.kind AS kind, COUNT(*) AS n FROM vault_dry d
+      WHERE d.client = ?1 AND NOT EXISTS (SELECT 1 FROM vault_files f WHERE f.client = d.client AND f.drive_id = d.drive_id AND f.missing = 0)
+      GROUP BY 1, 2 ORDER BY n DESC LIMIT 200`);
+  const n = (v: unknown): number => Number(v) || 0;
+  const sum = (k: string): number => n(kept?.[k]) + n(fresh?.[k]);
+  return {
+    before: { everything: n(before?.everything), keepers: n(before?.keepers), unsorted: n(before?.unsorted), noMoment: n(before?.noMoment), needsMoment: n(before?.needsMoment), moments: n(before?.moments) },
+    after: { everything: sum('everything'), keepers: sum('keepers'), unsorted: sum('unsorted'), noMoment: sum('noMoment'), needsMoment: sum('needsMoment'), moments: n(momentsAfter?.n) },
+    newFiles: n(fresh?.everything), gone, unread: n(unread?.n), renamed, added,
+  };
 }
 
 /** A file removed from Drive is marked, and kept. */
@@ -1058,7 +1239,7 @@ export async function tallies(db: D1Like): Promise<Map<string, ClientTally>> {
   const got = await db.prepare(
     `SELECT client,
             SUM(CASE WHEN missing = 0 THEN 1 ELSE 0 END) AS files,
-            SUM(CASE WHEN missing = 0 AND (kind = 'Finished' OR starred = 1 OR rating IS NOT NULL) THEN 1 ELSE 0 END) AS keepers,
+            SUM(CASE WHEN missing = 0 AND COALESCE(rating, '') <> 'Not a keeper' AND (kind = 'Finished' OR starred = 1 OR rating IS NOT NULL) THEN 1 ELSE 0 END) AS keepers,
             SUM(CASE WHEN missing = 0 AND kind <> 'Finished' AND starred = 0 AND rating IS NULL THEN 1 ELSE 0 END) AS unsorted,
             SUM(CASE WHEN missing = 0 AND needs_show = 1 AND moment_id IS NULL THEN 1 ELSE 0 END) AS needs_show,
             SUM(missing) AS missing,

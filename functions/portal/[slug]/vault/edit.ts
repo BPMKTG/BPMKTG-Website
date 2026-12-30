@@ -30,7 +30,7 @@ import { overLimit } from '../../../../src/server/portal-write-shared';
 import {
   beginVault, editNeedsNotion, holdTarget, vaultJson, vaultRecord, vaultRefuse, type VaultRouteEnv,
 } from '../../../../src/server/vault';
-import { editFiles, filesById, setMadeFrom, type HoldTarget } from '../../../../src/server/vault-db';
+import { editFiles, filesById, setMadeFrom, showNames, type HoldTarget } from '../../../../src/server/vault-db';
 import { logPostedUses } from '../../../../src/server/vault-sync';
 
 export const onRequestPost: PagesFunction<VaultRouteEnv> = async ({ request, env, params, waitUntil }) => {
@@ -43,6 +43,12 @@ export const onRequestPost: PagesFunction<VaultRouteEnv> = async ({ request, env
   if (!ids) return portalNotFound();
   const { edit, rejected } = cleanVaultEdit(ctx.body, ctx.viewer.role);
   if (rejected.length) console.error('vault: edit dropped fields', ctx.slug, ctx.viewer.role, rejected.join(','));
+  // A client picks from the moments their Vault already has. A new
+  // name is made by renaming one, or by us.
+  if (!ctx.admin && typeof edit.show === 'string') {
+    const have = await showNames(ctx.db, ctx.client);
+    if (!have.includes(edit.show)) { delete edit.show; console.error('vault: a client named a moment they do not have', ctx.slug); }
+  }
   if (!Object.keys(edit).length) return vaultJson({ ok: true, changed: 0, files: [] });
 
   const now = Date.now();
