@@ -191,9 +191,9 @@ function fromMason(input: ReportInput): string {
   if (!said) return '';
   return `<div class="card--tint stack g12">
   <div style="display:flex;align-items:center;gap:12px">
-    <div class="ava">M</div>
-    <div><div class="band__h" style="font-size:15px">From Mason</div>
-    <div class="note--sm">Your strategist</div></div>
+    <div class="ava">B</div>
+    <div><div class="band__h" style="font-size:15px">From Blueprint</div>
+    <div class="note--sm">Your team</div></div>
   </div>
   <p class="said">${esc(said)}</p>
 </div>`;

@@ -1054,7 +1054,7 @@ export const REPORT_FIELDS: readonly ReportGap[] = [
   { field: 'metrics', label: 'Metrics', where: 'the four tiles', blocking: true },
   { field: 'win', label: 'Biggest Win', where: 'the headline and the email', blocking: true },
   { field: 'watch', label: 'Watch', where: 'the second card', blocking: false },
-  { field: 'summary', label: 'Summary', where: '"From Mason" in the portal', blocking: false },
+  { field: 'summary', label: 'Summary', where: '"From Blueprint" in the portal and the PDF', blocking: false },
   { field: 'focus', label: 'Focus 1-3', where: "next month's cards", blocking: false },
 ] as const;
 

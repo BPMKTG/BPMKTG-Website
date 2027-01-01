@@ -220,7 +220,7 @@ export const TOUR_STEPS: TourStep[] = [
     'Choose which report to look at and what to compare it with. It starts on your latest month against the one before.'),
   c('reports', 'reports.documents', 'Yours to keep',
     'Your reports and growth audits as PDFs you can open and keep.', { info: true }),
-  c('reports', 'reports.fromMason', 'From Mason',
+  c('reports', 'reports.fromMason', 'From Blueprint',
     'A written note on the month in plain words: what went well and what to watch.'),
   c('reports', 'reports.headline', 'The headline',
     'The numbers that matter most, each with the change since the report you are comparing to.', { info: true }),

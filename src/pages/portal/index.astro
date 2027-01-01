@@ -4269,7 +4269,7 @@ const NAV = [
   }
 
   /** Mason's note on the month, if he wrote one. Not a placeholder: a
-   *  card headed "From Mason" with nothing under it reads worse than
+   *  card headed "From Blueprint" with nothing under it reads worse than
    *  no card at all. */
   function fromMason(snap: PortalSnapshot): HTMLElement | null {
     const text = (snap.summary ?? '').trim();
@@ -4277,7 +4277,7 @@ const NAV = [
     const card = el('section', 'pt-card pt-mason');
     card.dataset.tour = 'reports.fromMason';
     const head = el('div', 'pt-card-head');
-    head.appendChild(el('h2', undefined, 'From Mason'));
+    head.appendChild(el('h2', undefined, 'From Blueprint'));
     head.appendChild(el('span', 'pt-card-note', snapLabel(snap)));
     card.appendChild(head);
     const body = el('div', 'pt-card-body');
