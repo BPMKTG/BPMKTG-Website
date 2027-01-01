@@ -777,6 +777,9 @@ export interface ReportPost {
   views: number | null;
   shares: number | null;
   saves: number | null;
+  /** Read for the film list only. */
+  status?: string | null;
+  filmBy?: string | null;
 }
 
 /** Everything a monthly report is built from. */
@@ -790,12 +793,14 @@ export interface ReportInput {
   /** The term's Baseline snapshot, or null. */
   baseline: ReportSnapshot | null;
   /**
-   * Content Pipeline rows across two months: this month's Posted rows,
-   * which the results pages read, and next month's planned rows, which
-   * the last page lists as what we are filming. Each page filters to
-   * the half it wants.
+   * This month's Posted Content Pipeline rows, which the results
+   * pages read.
    */
   posts: ReportPost[];
+  /** Pieces the client may have to film next month. Asked for on its
+   *  own, so a piece that is planned and not out yet can never be
+   *  counted among this month's results. filmList decides. */
+  films?: ReportPost[];
   /** Campaign Calendar rows for this client. Moments and steps. */
   calendar: PortalCalendarItem[];
   /** Release numbers, by moment id. */
@@ -1294,12 +1299,30 @@ export interface CheckRow {
   accent: 'navy' | 'orange';
 }
 
-/** What the client has to film next month. */
-export function filmList(input: ReportInput, posts: ReportPost[]): CheckRow[] {
+/** How many film rows the last page has room for. */
+export const FILM_LIST_MAX = 8;
+export const FILM_LIST_EMPTY = 'Nothing to film next month.';
+
+/**
+ * What the client has to film next month.
+ *
+ * A piece the client films (Source is Client Films) that is still
+ * Planned, so nobody has filmed it yet. Its day is Film By, or Post
+ * Date when no Film By is set, and that day is in the month after the
+ * report's. Soonest first. Something we make from footage we hold, a
+ * flyer, or a step that is not a post at all is never on it.
+ */
+export function filmList(input: ReportInput, posts: readonly ReportPost[] = input.films ?? []): CheckRow[] {
   const next = monthRange(shiftMonth(input.snapshot.date, 1));
   return posts
-    .filter((p) => inRange(p.postDate, next))
-    .map((p) => ({ text: p.title, accent: 'navy' as const }));
+    .filter((p) => p.source === 'Client Films' && p.status === 'Planned')
+    .map((p) => ({ p, day: (p.filmBy || p.postDate || '').slice(0, 10) }))
+    .filter((x) => inRange(x.day, next))
+    .sort((a, b) => a.day.localeCompare(b.day) || a.p.title.localeCompare(b.p.title))
+    .map((x) => ({
+      text: `${x.p.title} · ${x.p.filmBy ? 'film by' : 'posts'} ${dayLabel(x.day)}`,
+      accent: 'navy' as const,
+    }));
 }
 
 /** The client's own open steps next month. */

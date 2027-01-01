@@ -24,6 +24,8 @@ import {
   clientTodos,
   coverPosition,
   dayLabel,
+  FILM_LIST_EMPTY,
+  FILM_LIST_MAX,
   filmList,
   focusCards,
   glanceTiles,
@@ -428,9 +430,12 @@ ${r.worked || r.next ? `<div class="c2 g14">
 function next(input: ReportInput): string {
   const focus = focusCards(input.snapshot);
   const moments = nextMonthMoments(input);
-  const films = filmList(input, input.posts);
+  const films = filmList(input);
   const todos = clientTodos(input);
   const label = monthLabel(shiftOne(input.snapshot.date));
+  // The two lists share one column of one page. A long "What we need
+  // from you" leaves the film list two rows fewer, so both still fit.
+  const filmMax = todos.length > 2 ? FILM_LIST_MAX - 2 : FILM_LIST_MAX;
 
   return `<div class="stack g26">
 ${sectionHead(`07 · ${monthShortOf(label)}`, "What's next", 'h2')}
@@ -439,7 +444,7 @@ ${focus.length ? `<div class="c${Math.min(3, focus.length)} g14">${focus.map((f)
   <div class="strong" style="font-size:15px">${esc(f.title)}</div>
   ${f.why ? `<div style="font-size:13px;line-height:1.5;color:${T.tint2}">${esc(f.why)}</div>` : ''}
 </div>`).join('')}</div>` : ''}
-${moments.length || films.length || todos.length ? `<div class="c2 g28">
+<div class="c2 g28">
   ${moments.length ? `<div class="stack g10">
     <div class="band__h" style="font-size:15px">On the calendar</div>
     ${moments.slice(0, 6).map((m) => `<div class="when">
@@ -450,13 +455,15 @@ ${moments.length || films.length || todos.length ? `<div class="c2 g28">
       ${m.note ? `<div class="note--sm">${esc(m.note)}</div>` : ''}</div>
     </div>`).join('')}
   </div>` : '<div></div>'}
-  ${films.length || todos.length ? `<div class="stack g10">
-    ${films.length ? `<div class="band__h" style="font-size:15px">Your film list</div>
-      ${films.slice(0, 5).map((f) => `<div class="ck ck--light"><span class="box"></span><span>${esc(f.text)}</span></div>`).join('')}` : ''}
+  <div class="stack g10">
+    <div class="band__h" style="font-size:15px">Your film list</div>
+    ${films.length ? films.slice(0, filmMax).map((f) => `<div class="ck ck--light"><span class="box"></span><span>${esc(f.text)}</span></div>`).join('')
+      + (films.length > filmMax ? `<div class="note--sm">and ${films.length - filmMax} more</div>` : '')
+      : `<div class="note--sm">${esc(FILM_LIST_EMPTY)}</div>`}
     ${todos.length ? `<div class="band__h" style="font-size:15px;margin-top:10px">What we need from you</div>
       ${todos.slice(0, 5).map((t) => `<div class="ck ck--light"><span class="box box--orange"></span><span>${esc(t.text)}</span></div>`).join('')}` : ''}
-  </div>` : ''}
-</div>` : ''}
+  </div>
+</div>
 <div class="band" style="margin-top:8px">
   <div class="stack g4">
     <div class="band__h">Questions about this report?</div>

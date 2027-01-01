@@ -22,7 +22,7 @@
    ────────────────────────────────────────────────────────────── */
 
 import { clientType } from '../data/client-types';
-import { piecesForStep, sessionFeeding, type PieceStep } from '../data/pieces';
+import { isDeliverableFlow, piecesForStep, sessionFeeding, type PieceStep } from '../data/pieces';
 import {
   effectivePlaybook, type MasterStep, type PlaybookOverride,
 } from '../data/playbooks';
@@ -273,7 +273,9 @@ export function buildJob(
           ...(client.typeNotion ? { 'Client Type': select(client.typeNotion) } : {}),
         },
         momentTitle: moment.title,
-        owes: !client.deliveries,
+        // Only a step that is a post owes a piece. A client task, a
+        // film session or anything else is a step and nothing more.
+        owes: !client.deliveries && isDeliverableFlow(eff.flow),
       });
       continue;
     }

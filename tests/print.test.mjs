@@ -54,6 +54,8 @@ import {
   REPORT_SNAPSHOT_FIELDS,
   // templates
   renderReport,
+  filmList,
+  FILM_LIST_MAX,
   renderAudit,
   reportTitle,
   auditTitle,
@@ -1094,6 +1096,38 @@ is('covers field: the name Notion has', COVERS_FIELD, 'Report Covers Folder');
   // Publishing is done from HQ. The portal's own copy stays switched off.
   ok('panel: the portal does not draw a publishing panel',
      /const PUBLISHING_IN_PORTAL = false;/.test(portal) && /if \(!PUBLISHING_IN_PORTAL \|\| !ADMIN\) return null;/.test(portal));
+}
+
+/* ── the film list: only what the client films, next month ────── */
+{
+  const piece = (title, o = {}) => ({ title, bucket: null, source: 'Client Films', platforms: [], postDate: null, views: null, shares: null, saves: null, status: 'Planned', filmBy: null, ...o });
+  const films = [
+    piece('Talk to camera', { filmBy: '2026-12-14', postDate: '2027-01-05' }),
+    piece('Studio breakdown', { filmBy: '2026-12-03' }),
+    piece('No film day, posts next month', { postDate: '2026-12-20' }),
+    piece('Already filmed', { filmBy: '2026-12-10', status: 'Filmed' }),
+    piece('In the edit', { filmBy: '2026-12-10', status: 'Editing' }),
+    piece('Ours, from show footage', { source: 'Show Media', postDate: '2026-12-08' }),
+    piece('A flyer', { source: 'Flyer / Graphic', postDate: '2026-12-08' }),
+    piece('A step that is not a post', { source: 'Show Media', postDate: '2026-12-08' }),
+    piece('Film day is the month after', { filmBy: '2027-01-04', postDate: '2026-12-30' }),
+    piece('Film day was this month', { filmBy: '2026-11-28', postDate: '2026-12-02' }),
+    piece('Posts the month after, no film day', { postDate: '2027-01-02' }),
+  ];
+  const input = { ...MONTHLY_REPORT, films };
+  is('film list: only pieces the client films that are still Planned, due next month by Film By or else Post Date, soonest first',
+     filmList(input).map((r) => r.text),
+     ['Studio breakdown · film by Dec 3', 'Talk to camera · film by Dec 14', 'No film day, posts next month · posts Dec 20']);
+  is('film list: the posts the results pages read are never on it', filmList({ ...MONTHLY_REPORT, films: undefined }), []);
+  const html = renderReport(input);
+  ok('film list: printed under its heading, and nothing of ours is', /Your film list/.test(html) && /Studio breakdown · film by Dec 3/.test(html) && !/Ours, from show footage|A flyer|Already filmed/.test(html));
+  const none = renderReport({ ...MONTHLY_REPORT, films: [] });
+  ok('film list: with nothing to film it says so in one plain line', /Your film list<\/div>\s*<div class="note--sm">Nothing to film next month\.<\/div>/.test(none));
+  const many = Array.from({ length: FILM_LIST_MAX + 3 }, (_, i) => piece(`Clip ${String(i + 1).padStart(2, '0')}`, { filmBy: `2026-12-${String(i + 1).padStart(2, '0')}` }));
+  const long = renderReport({ ...MONTHLY_REPORT, films: many });
+  ok('film list: past what fits it says how many more', /Clip 08/.test(long) && !/Clip 09/.test(long) && /and 3 more/.test(long));
+  const sync = readFileSync(new URL('../src/server/playbook-sync.ts', import.meta.url), 'utf8');
+  ok('a step the Review adds owes a piece only when it is a post', /owes: !client\.deliveries && isDeliverableFlow\(eff\.flow\)/.test(sync));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

@@ -155,6 +155,8 @@ function shapePost(page: any): ReportPost {
     views: readNumber(p['Views']),
     shares: readNumber(p['Shares']),
     saves: readNumber(p['Saves']),
+    status: readSelect(p[C[1]]),
+    filmBy: readDate(p[C[5]]),
   };
 }
 
@@ -164,9 +166,9 @@ function shapePost(page: any): ReportPost {
  *
  * Two queries rather than one, because the two halves have different
  * rules. This month only counts if it actually went out, so Status is
- * Posted. Next month cannot be Posted yet, so anything not Skipped
- * counts: that half is the "what we are filming" list on the last
- * page, not a results table.
+ * Posted. Next month is the film list on the last page: only what
+ * the client films and has not filmed yet. It is handed back apart
+ * from the results, so a planned piece is never counted as one.
  *
  * `Hide from Client` is false in both. A row we held back from the
  * portal must not reappear in a PDF, which is the same document read
@@ -175,7 +177,7 @@ function shapePost(page: any): ReportPost {
 async function reportPosts(token: string, clientPageId: string, monthIso: string | null) {
   const month = monthRange(monthIso);
   const next = monthRange(shiftMonth(monthIso, 1));
-  if (!month || !next) return [];
+  if (!month || !next) return { posts: [], films: [] };
 
   const base = (extra: Record<string, unknown>[]) => ({
     filter: {
@@ -187,20 +189,32 @@ async function reportPosts(token: string, clientPageId: string, monthIso: string
     },
   });
 
-  const [posted, planned] = await Promise.all([
+  const [posted, films] = await Promise.all([
     queryAll(token, CONTENT_DB, base([
       { property: 'Status', select: { equals: 'Posted' } },
       { property: 'Post Date', date: { on_or_after: month.start } },
       { property: 'Post Date', date: { on_or_before: month.end } },
     ])),
+    // What the client films next month: theirs to film, not filmed
+    // yet, and due then by Film By, or by Post Date when it has none.
     queryAll(token, CONTENT_DB, base([
-      { property: 'Status', select: { does_not_equal: 'Skipped' } },
-      { property: 'Post Date', date: { on_or_after: next.start } },
-      { property: 'Post Date', date: { on_or_before: next.end } },
+      { property: 'Source', select: { equals: 'Client Films' } },
+      { property: 'Status', select: { equals: 'Planned' } },
+      { or: [
+        { and: [
+          { property: 'Film By', date: { on_or_after: next.start } },
+          { property: 'Film By', date: { on_or_before: next.end } },
+        ] },
+        { and: [
+          { property: 'Film By', date: { is_empty: true } },
+          { property: 'Post Date', date: { on_or_after: next.start } },
+          { property: 'Post Date', date: { on_or_before: next.end } },
+        ] },
+      ] },
     ])),
   ]);
 
-  return [...posted, ...planned].map(shapePost);
+  return { posts: posted.map(shapePost), films: films.map(shapePost) };
 }
 
 /* ── release numbers ──────────────────────────────────────────── */
@@ -314,7 +328,8 @@ export async function loadReport(token: string, snapshotId: string): Promise<Loa
       snapshot,
       previous,
       baseline,
-      posts,
+      posts: posts.posts,
+      films: posts.films,
       calendar,
       releaseStats: stats,
       termMonth: term && term.state === 'during'
