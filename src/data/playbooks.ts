@@ -298,7 +298,7 @@ export function byPhase<T extends { phase: string | null; offset: number | null 
 
 /** The playbooks there are, in the order a campaign runs through them
  *  where we know it, alphabetical after. */
-const PLAYBOOK_ORDER = ['Release Rollout', 'Release Sprint', 'Remix Drop',
+const PLAYBOOK_ORDER = ['Release Rollout', 'Release Sprint', 'Remix Drop', 'Mashup Drop',
   'Pre-Show', 'Show Night', 'Post-Show'];
 
 /**
@@ -336,6 +336,7 @@ export function playbooksOfPhase(phase: string | null | undefined): string[] {
   if (!p) return [];
   if (/^sprint\b/i.test(p)) return ['Release Sprint'];
   if (/^remix\b/i.test(p)) return ['Remix Drop'];
+  if (/^mashup\b/i.test(p)) return ['Mashup Drop'];
   if (/^pre-show\b/i.test(p)) return ['Pre-Show'];
   if (/^show night\b/i.test(p)) return ['Show Night'];
   if (/^post-show\b/i.test(p)) return ['Post-Show'];
