@@ -1126,6 +1126,11 @@ is('covers field: the name Notion has', COVERS_FIELD, 'Report Covers Folder');
   const many = Array.from({ length: FILM_LIST_MAX + 3 }, (_, i) => piece(`Clip ${String(i + 1).padStart(2, '0')}`, { filmBy: `2026-12-${String(i + 1).padStart(2, '0')}` }));
   const long = renderReport({ ...MONTHLY_REPORT, films: many });
   ok('film list: past what fits it says how many more', /Clip 08/.test(long) && !/Clip 09/.test(long) && /and 3 more/.test(long));
+  // Notion refuses a filter more than two groups deep, and a refused
+  // query is a report that will not load at all.
+  const data = readFileSync(new URL('../src/server/report-data.ts', import.meta.url), 'utf8');
+  const asked = data.slice(data.indexOf('async function reportPosts'), data.indexOf('/* ── release numbers'));
+  ok('film list: the Notion query has no group inside a group, which Notion refuses', !/\{\s*(or|and):\s*\[/.test(asked.slice(asked.indexOf('Promise.all'))));
   const sync = readFileSync(new URL('../src/server/playbook-sync.ts', import.meta.url), 'utf8');
   ok('a step the Review adds owes a piece only when it is a post', /owes: !client\.deliveries && isDeliverableFlow\(eff\.flow\)/.test(sync));
 }

@@ -195,22 +195,13 @@ async function reportPosts(token: string, clientPageId: string, monthIso: string
       { property: 'Post Date', date: { on_or_after: month.start } },
       { property: 'Post Date', date: { on_or_before: month.end } },
     ])),
-    // What the client films next month: theirs to film, not filmed
-    // yet, and due then by Film By, or by Post Date when it has none.
+    // Everything the client films and has not filmed yet. Which of
+    // them are due next month, by Film By or else Post Date, is
+    // filmList's to say: Notion takes a filter two groups deep and no
+    // deeper, and "this day or, failing that, that one" is three.
     queryAll(token, CONTENT_DB, base([
       { property: 'Source', select: { equals: 'Client Films' } },
       { property: 'Status', select: { equals: 'Planned' } },
-      { or: [
-        { and: [
-          { property: 'Film By', date: { on_or_after: next.start } },
-          { property: 'Film By', date: { on_or_before: next.end } },
-        ] },
-        { and: [
-          { property: 'Film By', date: { is_empty: true } },
-          { property: 'Post Date', date: { on_or_after: next.start } },
-          { property: 'Post Date', date: { on_or_before: next.end } },
-        ] },
-      ] },
     ])),
   ]);
 
