@@ -195,7 +195,7 @@ const tier01: Tier = {
         "The natural next step when the Blueprint validates and you're ready to run it monthly. We credit the Tier 01 fee toward your first month if you upgrade within 30 days.",
       href: '/tiers/tier-02',
       bullets: [
-        '8-12 short-form videos / month',
+        '8-12 pieces of content / month',
         'EDM-focused monthly direction',
         '1 strategy call / month',
         'From $1,000 / month',
@@ -237,7 +237,7 @@ const tier02: Tier = {
     sub:
       'The plug-and-play content system for artists who are ready to show up consistently and start building real momentum.',
     pills: [
-      '8-12 videos / month',
+      '8-12 pieces of content / month',
       'Monthly direction',
       'Strategy call included',
       '3-month commitment',
@@ -247,7 +247,7 @@ const tier02: Tier = {
     secondaryCta: { label: 'Back to All Offers', href: '/#offers' },
     markerLabel: '',
     offerHighlights: [
-      { value: '8-12',  unit: 'videos / month' },
+      { value: '8-12',  unit: 'pieces / month' },
       { value: '1',     unit: 'strategy call / mo' },
       { value: '3',     unit: 'month minimum' },
       { value: 'Live',  unit: 'monthly direction' },
@@ -274,7 +274,7 @@ const tier02: Tier = {
     sub:
       'Everything ships on a monthly cadence with light footage intake from you. The system runs whether you have a show that week or not.',
     cards: [
-      { title: '8-12 short-form videos/month',           body: 'Edited, formatted, and ready for TikTok, Reels, and Shorts. Built around your footage, your sound, your scene, not stock templates.' },
+      { title: '8-12 pieces of content/month',           body: 'Short-form video first, plus photos, graphics, and flyers when the month calls for them. Edited, formatted, and ready to post. Built around your footage, your sound, your scene, not stock templates.' },
       { title: 'Editing + formatting for TikTok/Reels',  body: 'Platform-native exports: aspect ratios, captions, hook placement, cover frames, all tuned for first-3-second hold.' },
       { title: 'Monthly content direction',              body: 'EDM-focused strategy refreshed each month: hooks, formats, trends, applied to your specific brand so the system keeps adapting to where the scene is.' },
       { title: 'Ongoing structure + posting guidance',   body: 'We give you the cadence: when to post, what to lead with, what to follow it with. The structure stays consistent month over month.' },
@@ -314,7 +314,7 @@ const tier02: Tier = {
       ctaHref: '/event-media',
     },
     items: [
-      { title: 'Volume bump',           body: '+6 videos per month on top of the base 8-12. Useful during release windows or tour months where the feed needs more frequency.', price: '+$500/mo' },
+      { title: 'Volume bump',           body: '+6 pieces of content per month on top of the base 8-12. Useful during release windows or tour months where the feed needs more frequency.', price: '+$500/mo' },
       { title: 'Posting management',    body: "We handle scheduling, posting, and reporting in addition to the editing. The bridge if you don't have someone running your channels yet.", price: '+$500/mo' },
       { title: 'Brand identity sprint', body: 'One-time visual + voice tune-up applied across the monthly output: color, typography, tone, positioning copy.', price: '+$500 one-time' },
     ],
@@ -325,7 +325,7 @@ const tier02: Tier = {
         "When Tier 02 is running clean and you're ready to layer show-based content mapping, release campaigns, performance tracking, and brand positioning on top. The jump from execution to campaign infrastructure.",
       href: '/tiers/tier-03',
       bullets: [
-        '15-25 short-form videos / month',
+        '15-25 pieces of content / month',
         'Show + release campaign planning',
         'Monthly growth report',
         'From $2,000 / month',
@@ -367,7 +367,7 @@ const tier03: Tier = {
     sub:
       'For artists ready to layer show-based content mapping, release campaigns, brand positioning, and performance tracking on top of monthly execution. The tier where Blueprint stops feeling like a vendor and starts feeling like infrastructure.',
     pills: [
-      '15-25 videos / month',
+      '15-25 pieces of content / month',
       'Release campaigns',
       'Show-based mapping',
       'Brand positioning',
@@ -377,7 +377,7 @@ const tier03: Tier = {
     secondaryCta: { label: 'Back to All Offers', href: '/#offers' },
     markerLabel: '',
     offerHighlights: [
-      { value: '15-25', unit: 'videos / month' },
+      { value: '15-25', unit: 'pieces / month' },
       { value: '6',     unit: 'month commitment' },
       { value: 'Show',  unit: 'content mapping' },
       { value: 'Monthly', unit: 'growth report' },
@@ -404,11 +404,11 @@ const tier03: Tier = {
     sub:
       'Everything in Tier 02, plus the systems that turn monthly content into a campaign machine, built around your shows, releases, and brand.',
     cards: [
-      { title: '15-25 short-form videos/month',           body: 'Volume bump that lets us run multiple narratives per month, release rollout, show content, brand positioning, and standalone hooks, without thinning quality on any single thread.' },
+      { title: '15-25 pieces of content/month',           body: 'Volume bump that lets us run multiple narratives per month, release rollout, show content, brand positioning, and standalone hooks, without thinning quality on any single thread.' },
       { title: 'Show footage repurposing',                body: 'Every show becomes weeks of content. One night, captured properly, turns into a recap, multiple drops, vertical cuts, and BTS, all from the same footage pull. One asset becomes many.' },
       { title: 'EDM-trend-aligned editing + formatting',  body: 'Platform-native exports for TikTok, Reels, and Shorts, captions, hook placement, cover frames, combined with weekly scene tracking so trending sounds and breakout formats get deployed with EDM-native framing, not generic creator playbooks.' },
       { title: 'Posting management + scheduling',         body: "We don't just hand off files. The cadence, scheduling, posting flow, and platform timing are managed for you so the feed never goes quiet around big moments." },
-      { title: 'Caption + hook optimization',             body: 'Every video gets a written hook and caption tuned to the platform and the brand voice, and iterated on monthly based on what is converting against your audience specifically.' },
+      { title: 'Caption + hook optimization',             body: 'Every piece gets a written hook and caption tuned to the platform and the brand voice, and iterated on monthly based on what is converting against your audience specifically.' },
       { title: 'Show + release campaign planning',        body: 'Pre-show / show-night / post-show sequences mapped against every show, plus 6-12 week release rollouts, pre-save, teaser, drop day, post-release sustainment, so the algorithm sees the heat by drop day.' },
       { title: 'Brand positioning guidance',              body: "Tone, visual identity, language, what your brand stands for in the scene. Less drift, more recognition. We refine as the system learns who's actually engaging." },
       { title: 'Performance tracking + reporting',        body: 'Weekly internal review, monthly client review. Views, engagement, follower growth tracked across every platform, surfaced in a monthly growth report that reads in 5 minutes and tells you what to act on.' },
@@ -458,7 +458,7 @@ const tier03: Tier = {
         'When Tier 03 is compounding and you want the full machine, show-day capture, multi-platform distribution, paid amplification, fan capture, release campaigns, brand systems, all running as one piece of infrastructure. The complete operating system.',
       href: '/tiers/tier-04',
       bullets: [
-        '20-40+ short-form videos / month',
+        '20-40+ pieces of content / month',
         'Show-day multicam capture',
         'Email + SMS fan capture system',
         'From $10,000 / month',
@@ -500,7 +500,7 @@ const tier04: Tier = {
     sub:
       'Show-day capture, multi-platform distribution, paid amplification, fan capture, release campaigns, brand systems, all running as a single operating system underneath everything you do as an artist. The tier built for the moment when content + campaigns + capture stop being separate things and start being one piece of infrastructure.',
     pills: [
-      '20-40+ videos / month',
+      '20-40+ pieces of content / month',
       'Show-day capture',
       'Multi-platform distribution',
       'Fan funnel + capture',
@@ -510,7 +510,7 @@ const tier04: Tier = {
     secondaryCta: { label: 'Back to All Offers', href: '/#offers' },
     markerLabel: '',
     offerHighlights: [
-      { value: '20-40+', unit: 'videos / month' },
+      { value: '20-40+', unit: 'pieces / month' },
       { value: 'Show',   unit: 'day capture' },
       { value: 'Multi',  unit: 'platform distro' },
       { value: 'Funnel', unit: 'fan capture system' },
@@ -538,7 +538,7 @@ const tier04: Tier = {
       'The complete growth stack. Content + campaign + capture + conversion + revenue infrastructure, all coordinated as one operating system underneath your career.',
     cards: [
       { title: 'Priority editing + faster turnaround',           body: 'Your work jumps to the front of the queue. Edits land faster, revisions resolve faster, releases ship faster than any lower tier.' },
-      { title: '20-40+ short-form videos/month',                body: 'High-volume output supporting multiple parallel campaigns, release, tour, brand, standalone, without thinning quality on any single thread.' },
+      { title: '20-40+ pieces of content/month',                body: 'High-volume output supporting multiple parallel campaigns, release, tour, brand, standalone, without thinning quality on any single thread.' },
       { title: 'Show-day capture via Blueprint Preferred™',      body: 'On-site multicam + photo coverage at your biggest moments, festivals, headlines, release events, tour dates. We staff it ourselves or coordinate through Blueprint Preferred™ depending on the city and scope.' },
       { title: 'Multi-platform distribution',                    body: 'Reels, TikTok, YouTube Shorts, Spotify Canvas, Instagram Stories. Each piece is platform-formatted, not cross-posted. Same capture, multiple deliveries tuned to where the audience is.' },
       { title: 'High-impact moment strategy',                    body: "We don't cut everything equally. Drops, crowd reactions, breakout transitions, and hook frames get prioritized, the moments designed to compound." },
