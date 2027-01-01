@@ -3207,7 +3207,8 @@ const NAV = [
   }
 
   /* ── reports ───────────────────────────────────────────────── */
-  const PLATFORM_ORDER = ['Instagram', 'TikTok', 'YouTube', 'Spotify', 'Apple Music', 'SoundCloud', 'Facebook', 'X', 'Threads'];
+  // Social first, then where the music is played.
+  const PLATFORM_ORDER = ['Instagram', 'TikTok', 'YouTube', 'Facebook', 'X', 'Threads', 'Spotify', 'Apple Music', 'SoundCloud'];
   const REP = { snapIndex: 0, cmpIndex: -1, metricTab: '' };
 
   /** Each with its followers-per-1K-views rates worked out and added,
