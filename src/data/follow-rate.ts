@@ -106,3 +106,39 @@ export function formatFollowRate(value: number): string {
   const text = Math.abs(value).toFixed(2);
   return value < 0 && Number(text) !== 0 ? `\u2212${text}` : text;
 }
+
+/* ── sends per 100 views ────────────────────────────────────────
+   How often a view turns into someone passing the post on.
+
+       sends ÷ views × 100
+
+   Per platform, per snapshot, from "<Platform> · Shares (28d)", or
+   "· Sends (28d)" where a platform calls them that. Worked out, never
+   stored, and never blended across platforms. A platform with no
+   such number in the snapshot says nothing. */
+
+export const SEND_RATE_PLATFORMS = ['Instagram', 'TikTok', 'Facebook'] as const;
+export const SEND_RATE_LABEL = 'Sends per 100 views';
+
+/** sends ÷ views × 100, or null when either is missing or there were
+ *  no views to divide by. */
+export function perHundred(sends: unknown, views: unknown): number | null {
+  const s = num(sends);
+  const v = num(views);
+  if (s === null || v === null || v <= 0) return null;
+  return (s / v) * 100;
+}
+
+export interface SendRate { platform: string; value: number }
+
+/** Every platform this snapshot can say a send rate for. */
+export function sendRates(metrics: Record<string, number>): SendRate[] {
+  const out: SendRate[] = [];
+  for (const platform of SEND_RATE_PLATFORMS) {
+    const sends = num(metrics[`${platform}${METRIC_SEPARATOR}Sends (28d)`])
+      ?? num(metrics[`${platform}${METRIC_SEPARATOR}Shares (28d)`]);
+    const value = perHundred(sends, metrics[`${platform}${METRIC_SEPARATOR}Views (28d)`]);
+    if (value !== null) out.push({ platform, value });
+  }
+  return out;
+}

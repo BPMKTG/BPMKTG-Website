@@ -261,6 +261,8 @@ export const TOUR_STEPS: TourStep[] = [
     'Choose what Blueprint tells you about: content to review, progress on your content, your monthly report, and new photos or video.'),
   i('calendar', 'calendar.filters', 'Filters',
     'Narrow the calendar to certain buckets, one campaign, or a status like Planned or Posted.'),
+  i('calendar', 'calendar.weekStart', 'Week starts on',
+    'Choose which day your calendar week starts on. This device remembers your choice.'),
   i('calendar', 'calendar.more', 'More on this day',
     'This day has more than fits. Open it to see everything, grouped by kind.'),
   i('calendar', 'drawer.ours', 'This one is Blueprint\'s',
@@ -503,6 +505,8 @@ export const TOUR_STEPS: TourStep[] = [
   /* HQ, Calendar: info icons */
   hi('calendar', 'hq.calendar.filters', 'Filters',
     'Narrow the calendar by bucket, campaign or status.', { anchor: 'calendar.filters' }),
+  hi('calendar', 'hq.calendar.weekStart', 'Week starts on',
+    'Choose which day the calendar week starts on. This device remembers it, and it is separate from each client\'s own choice.', { anchor: 'calendar.weekStart' }),
   hi('calendar', 'hq.calendar.clash', 'Busy day',
     'Two clients are both busy on this day. Check before you add more to it.'),
   hi('calendar', 'hq.calendar.move', 'Moving a moment',

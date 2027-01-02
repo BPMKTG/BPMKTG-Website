@@ -385,6 +385,14 @@ is('report: a published month carries no DRAFT flag', monthly.includes('>DRAFT<'
        'Followers per 1K views: Instagram 0.66 net · TikTok \u22121.16 net · Facebook 0.38');
     is('rate: no line when nothing can be worked out', [line({}), line({ 'TikTok · Views (28d)': 10 })], [null, null]);
   }
+  const sendLine = (P ?? {}).sendRateLine;
+  if (sendLine) {
+    is('sends: per 100 views, each platform that has both numbers, Sends preferred over Shares',
+       [sendLine({ 'TikTok · Views (28d)': 18900, 'TikTok · Shares (28d)': 310, 'Instagram · Views (28d)': 89900 }),
+        sendLine({ 'Instagram · Views (28d)': 1000, 'Instagram · Sends (28d)': 25, 'Instagram · Shares (28d)': 99 }),
+        sendLine({}), sendLine({ 'TikTok · Shares (28d)': 5 }), sendLine({ 'TikTok · Shares (28d)': 5, 'TikTok · Views (28d)': 0 })],
+       ['Sends per 100 views: TikTok 1.64', 'Sends per 100 views: Instagram 2.50', null, null, null]);
+  }
   is('rate: the monthly report carries the line, and the table still has the rows it had',
      [monthly.includes('Followers per 1K views: Instagram'), platformTable(NOVEMBER.metrics, BASELINE.metrics, BASELINE.metrics).reduce((n, g) => n + g.rows.length, 0) <= 20], [true, true]);
 }

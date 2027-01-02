@@ -154,6 +154,13 @@ export interface CalendarHost {
   ): Promise<boolean>;
 }
 
+/** The playbook whose moments "Every mashup" gathers. */
+const MASHUP_PLAYBOOK = 'Mashup Drop';
+/** The campaign filter's value for every mashup at once. Not a Notion
+ *  id, so it can never be mistaken for a moment. */
+const ALL_MASHUPS = 'playbook:mashup';
+const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
 export function createCalendar(H: CalendarHost) {
   /** The calendar rows as they came from the server. CAL.items is this,
    *  minus the steps that are off the calendar, plus the content rows,
@@ -220,8 +227,11 @@ export function createCalendar(H: CalendarHost) {
     /** Empty means every bucket, not none. */
     buckets: new Set<string>(),
     phase: '' as '' | ContentPhase,
-    /** A moment id, or '' for every campaign. */
+    /** A moment id, ALL_MASHUPS for every mashup moment at once, or
+     *  '' for every campaign. */
     campaign: '',
+    /** The day a week starts on: 0 is Sunday, 1 Monday, as Date says. */
+    weekStart: 0,
     selected: null as Date | null,
     items: [] as PortalCalendarItem[],
     /** The unscheduled tray, desktop only. */
@@ -250,7 +260,18 @@ export function createCalendar(H: CalendarHost) {
     });
   }
 
+  /** Every moment the Mashup Drop playbook is on. A moment does not
+   *  say so itself: its steps do. */
+  function mashupMoments(): Set<string> {
+    const ids = new Set<string>();
+    for (const it of CAL.items) {
+      if (it.playbook === MASHUP_PLAYBOOK && it.moment) ids.add(it.moment.id);
+    }
+    return ids;
+  }
+
   function campaignName(id: string): string {
+    if (id === ALL_MASHUPS) return 'Every mashup';
     return campaigns().find((m) => m.id === id)?.title ?? 'This campaign';
   }
 
@@ -341,7 +362,10 @@ export function createCalendar(H: CalendarHost) {
   function passesFilter(it: PortalCalendarItem): boolean {
     // A campaign filter keeps the moment itself as well as its steps:
     // the release date is the point the steps are counting down to.
-    if (CAL.campaign && it.id !== CAL.campaign && it.moment?.id !== CAL.campaign) return false;
+    if (CAL.campaign === ALL_MASHUPS) {
+      const mash = mashupMoments();
+      if (!mash.has(it.id) && !(it.moment && mash.has(it.moment.id))) return false;
+    } else if (CAL.campaign && it.id !== CAL.campaign && it.moment?.id !== CAL.campaign) return false;
     if (!layersOf(it).some((l) => CAL.layers.has(l))) return false;
 
     // Bucket and status describe content and nothing else. They narrow
@@ -420,6 +444,9 @@ export function createCalendar(H: CalendarHost) {
     try {
       localStorage.setItem(H.store, JSON.stringify({
         layers: Array.from(CAL.layers), view: CAL.view, tray: CAL.tray,
+        // Left out while it is Sunday, so a browser that never changed
+        // it stores exactly what it stored before.
+        ...(CAL.weekStart ? { weekStart: CAL.weekStart } : {}),
       }));
     } catch { /* a browser that will not remember is not an error */ }
   }
@@ -429,7 +456,10 @@ export function createCalendar(H: CalendarHost) {
     try {
       const raw = localStorage.getItem(H.store);
       if (!raw) return false;
-      const v = JSON.parse(raw) as { layers?: unknown; view?: unknown; tray?: unknown };
+      const v = JSON.parse(raw) as { layers?: unknown; view?: unknown; tray?: unknown; weekStart?: unknown };
+      if (typeof v.weekStart === 'number' && Number.isInteger(v.weekStart) && v.weekStart >= 0 && v.weekStart <= 6) {
+        CAL.weekStart = v.weekStart;
+      }
       if (Array.isArray(v.layers)) {
         // A stored layer this screen no longer has is dropped, so a
         // browser that remembers Blueprint tasks from before does not
@@ -654,6 +684,15 @@ export function createCalendar(H: CalendarHost) {
       const any = el('option', undefined, 'Every campaign') as HTMLOptionElement;
       any.value = '';
       camp.appendChild(any);
+      // Only where there is a mashup to show: a calendar without one
+      // has the picker it always had.
+      const mash = mashupMoments();
+      if (mash.size) {
+        const all = el('option', undefined, `Every mashup · ${mash.size}`) as HTMLOptionElement;
+        all.value = ALL_MASHUPS;
+        if (CAL.campaign === ALL_MASHUPS) all.selected = true;
+        camp.appendChild(all);
+      }
       for (const m of list) {
         const d = parseNotionDate(m.date);
         const o = el('option', undefined,
@@ -663,6 +702,16 @@ export function createCalendar(H: CalendarHost) {
         camp.appendChild(o);
       }
       camp.addEventListener('change', () => {
+        if (camp.value === ALL_MASHUPS) {
+          CAL.campaign = ALL_MASHUPS;
+          CAL.selected = null;
+          // Land on the next mashup coming, or the latest one gone.
+          const next = campaigns().find((m) => mash.has(m.id));
+          const d = parseNotionDate(next?.date ?? null);
+          if (d) CAL.cursor = d;
+          drawCalendar();
+          return;
+        }
         if (camp.value) { filterToCampaign(camp.value); return; }
         CAL.campaign = '';
         CAL.selected = null;
@@ -685,6 +734,25 @@ export function createCalendar(H: CalendarHost) {
       drawCalendar();
     });
     filters.append(phase, tourSlot('calendar.filters'));
+
+    /* which day the week starts on, remembered on this device */
+    const week = el('select', 'pt-select') as HTMLSelectElement;
+    week.dataset.tour = 'calendar.weekStart';
+    week.setAttribute('aria-label', 'Week starts on');
+    for (let i = 0; i < 7; i++) {
+      // The short name at phone width, where the full one is cut off.
+      const o = el('option', undefined, `Week starts ${isNarrow() ? DOW[i] : DAY_NAMES[i]}`) as HTMLOptionElement;
+      o.value = String(i);
+      if (CAL.weekStart === i) o.selected = true;
+      week.appendChild(o);
+    }
+    week.addEventListener('change', () => {
+      CAL.weekStart = Number(week.value) || 0;
+      CAL.selected = null;
+      saveCalPrefs();
+      drawCalendar();
+    });
+    filters.append(week, tourSlot('calendar.weekStart'));
     row.appendChild(filters);
 
     if (!isNarrow() && CAL.view !== 'agenda') {
@@ -1120,7 +1188,7 @@ export function createCalendar(H: CalendarHost) {
   function monthView(items: PortalCalendarItem[]): HTMLElement {
     const wrap = el('div', 'pt-cal');
     const dow = el('div', 'pt-cal-dow');
-    for (const d of DOW) dow.appendChild(el('div', undefined, d));
+    for (let i = 0; i < 7; i++) dow.appendChild(el('div', undefined, DOW[(i + CAL.weekStart) % 7]));
     wrap.appendChild(dow);
 
     const grid = el('div', 'pt-cal-grid');
@@ -1129,9 +1197,11 @@ export function createCalendar(H: CalendarHost) {
 
     const first = new Date(CAL.cursor.getFullYear(), CAL.cursor.getMonth(), 1);
     const start = new Date(first);
-    start.setDate(1 - first.getDay());
+    // How many days of the month before lead into its first week.
+    const lead = (first.getDay() - CAL.weekStart + 7) % 7;
+    start.setDate(1 - lead);
     const last = new Date(CAL.cursor.getFullYear(), CAL.cursor.getMonth() + 1, 0);
-    const weeks = Math.ceil((first.getDay() + last.getDate()) / 7);
+    const weeks = Math.ceil((lead + last.getDate()) / 7);
 
     for (let i = 0; i < weeks * 7; i++) {
       const day = new Date(start);
@@ -1326,12 +1396,12 @@ export function createCalendar(H: CalendarHost) {
     const map = byDay(items);
     const today = todayStart();
     const start = new Date(CAL.cursor);
-    start.setDate(start.getDate() - start.getDay());
+    start.setDate(start.getDate() - (start.getDay() - CAL.weekStart + 7) % 7);
 
     const dow = el('div', 'pt-cal-dow');
     for (let i = 0; i < 7; i++) {
       const d = new Date(start); d.setDate(start.getDate() + i);
-      dow.appendChild(el('div', undefined, `${DOW[i]} ${d.getDate()}`));
+      dow.appendChild(el('div', undefined, `${DOW[(i + CAL.weekStart) % 7]} ${d.getDate()}`));
     }
     wrap.appendChild(dow);
 

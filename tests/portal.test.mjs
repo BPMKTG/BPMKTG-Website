@@ -7229,10 +7229,10 @@ section('Pictures · shown whole or not at all');
      T.tourInfoSteps('client', 'artist').filter((s) => !s.infoOnly).map((s) => s.id),
      ['home.term', 'home.goals', 'home.kpis', 'home.todos', 'home.comingUp', 'content.review', 'content.counter',
       'playbooks.audit', 'playbooks.requests', 'reports.documents', 'reports.headline', 'reports.growthScore', 'reports.platforms']);
-  is('tutorial: 39 features have an "i" and no step, and none of them is in a walkthrough',
+  is('tutorial: 40 features have an "i" and no step, and none of them is in a walkthrough',
      [T.TOUR_STEPS.filter((s) => s.audience === 'client' && s.infoOnly).length, T.TOUR_STEPS.filter((s) => s.infoOnly && !s.info).length,
       ['home', 'calendar', 'content', 'vault', 'playbooks', 'reports', 'files']
-        .some((p) => T.tourSteps('client', p, 'artist').some((s) => s.infoOnly))], [39, 0, false]);
+        .some((p) => T.tourSteps('client', p, 'artist').some((s) => s.infoOnly))], [40, 0, false]);
   const icons = [...new Set(T.TOUR_STEPS.filter((s) => s.info).map(T.tourAnchor))];
   is('tutorial check: an icon entry is held to its anchor like a step',
      T.tourProblems(ids.filter((i) => i !== 'card.links')).length, 1);
@@ -7271,8 +7271,8 @@ section('Pictures · shown whole or not at all');
   /* HQ's own tutorial */
   const hq = T.TOUR_STEPS.filter((s) => s.audience === 'hq');
   const written = hq.filter((s) => !T.isPlaceholder(s));
-  is('hq tutorial: 65 steps and 48 icons are written, and four entries wait for words',
-     [written.filter((s) => !s.infoOnly).length, written.filter((s) => s.infoOnly).length, hq.length - written.length], [65, 48, 4]);
+  is('hq tutorial: 65 steps and 49 icons are written, and four entries wait for words',
+     [written.filter((s) => !s.infoOnly).length, written.filter((s) => s.infoOnly).length, hq.length - written.length], [65, 49, 4]);
   is('hq tutorial: every title and body fits a phone, with no em dash, and the prompt is written',
      [written.every((s) => s.title.length <= 32 && s.body.length <= 180 && !/\u2014/.test(s.title + s.body)),
       T.isPlaceholder({ title: T.TOUR_WORDS.hq.promptTitle, body: T.TOUR_WORDS.hq.promptBody })], [true, false]);

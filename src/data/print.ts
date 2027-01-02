@@ -31,7 +31,7 @@ import {
   type PortalCalendarItem,
   type PortalClient,
 } from './portal';
-import { followRates, formatFollowRate } from './follow-rate';
+import { followRates, formatFollowRate, sendRates, SEND_RATE_LABEL } from './follow-rate';
 
 /* ── Notion field names ───────────────────────────────────────
    Every property these PDFs read, named once. A name that drifts in
@@ -323,6 +323,16 @@ export function followRateLine(metrics: Record<string, number>): string | null {
     .filter((r) => r.value !== null)
     .map((r) => `${r.platform} ${formatFollowRate(r.value as number)}${r.net ? ' net' : ''}`);
   return parts.length ? `Followers per 1K views: ${parts.join(' · ')}` : null;
+}
+
+/**
+ * Sends per 100 views, one line under the followers line on page four,
+ * for the same reason it is a line and not rows. Only platforms whose
+ * snapshot has both a sends (or shares) figure and views.
+ */
+export function sendRateLine(metrics: Record<string, number>): string | null {
+  const parts = sendRates(metrics).map((r) => `${r.platform} ${formatFollowRate(r.value)}`);
+  return parts.length ? `${SEND_RATE_LABEL}: ${parts.join(' · ')}` : null;
 }
 
 /* ── numbers ──────────────────────────────────────────────────── */
