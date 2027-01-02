@@ -66,6 +66,10 @@ export interface MoveHost {
   reload(): Promise<boolean>;
   toast(text: string, bad?: boolean): void;
   undoToast(text: string, undo: () => void): void;
+  /** HQ only: the confirm offers to move the moment and leave its
+   *  steps where they are. A client's own move never asks, and the
+   *  server refuses it from a client whatever the page sends. */
+  chooseScope?: boolean;
 }
 
 const dayWord = (days: number) =>
@@ -173,6 +177,29 @@ export function createMover(H: MoveHost) {
       const count = el('p', 'pt-move-count', 'Counting its campaign steps…');
       form.appendChild(count);
 
+      // What goes with it. Only HQ is asked, and only when there is
+      // something to leave behind. A client's dialog is not given the
+      // choice even hidden: it is built exactly as it always was.
+      const scope = el('fieldset', 'pt-move-scope') as HTMLFieldSetElement;
+      const legend = el('legend', 'pt-move-scope-legend', 'What moves');
+      scope.appendChild(legend);
+      const choice = (value: string, text: string, on: boolean): HTMLInputElement => {
+        const label = el('label', 'pt-move-choice');
+        const input = el('input') as HTMLInputElement;
+        input.type = 'radio';
+        input.name = 'move-scope';
+        input.value = value;
+        input.checked = on;
+        label.append(input, el('span', undefined, text));
+        scope.appendChild(label);
+        return input;
+      };
+      choice('all', 'Move the open steps and their pieces with it', true);
+      const alone = choice('only', 'Move only the moment', false);
+      show(scope, false);
+      if (H.chooseScope) form.appendChild(scope);
+      const onlyMoment = () => !!H.chooseScope && !scope.hidden && alone.checked;
+
       const frozen = el('p', 'pt-sheet-note');
       show(frozen, false);
       form.appendChild(frozen);
@@ -198,9 +225,13 @@ export function createMover(H: MoveHost) {
           return;
         }
         const n = pre.moves ?? 0;
-        count.textContent = n
-          ? `This also moves its ${n} campaign ${stepWord(n)}.`
-          : 'Nothing else is hanging off it, so only the date moves.';
+        const asks = !!H.chooseScope && n > 0;
+        count.textContent = asks
+          ? `It has ${n} open campaign ${stepWord(n)}.`
+          : n
+            ? `This also moves its ${n} campaign ${stepWord(n)}.`
+            : 'Nothing else is hanging off it, so only the date moves.';
+        show(scope, asks);
         if (pre.frozen) {
           frozen.textContent = `${pre.frozen} ${stepWord(pre.frozen)} `
             + `${pre.frozen === 1 ? 'stays' : 'stay'} put: done, skipped, or out of the plan.`;
@@ -215,13 +246,17 @@ export function createMover(H: MoveHost) {
         go.disabled = true;
         cancel.disabled = true;
         go.textContent = 'Moving…';
-        count.textContent = 'Moving the campaign. This takes a few seconds.';
+        const only = onlyMoment();
+        count.textContent = only
+          ? 'Moving the moment.'
+          : 'Moving the campaign. This takes a few seconds.';
+        scope.disabled = true;
         show(frozen, false);
         show(bar, true);
 
-        const out = await postMove(it, { days });
+        const out = await postMove(it, only ? { days, only: true } : { days });
         close();
-        finishMove(it, days, out);
+        finishMove(it, days, out, only);
       });
     });
   }
@@ -246,7 +281,7 @@ export function createMover(H: MoveHost) {
     if (moved) await H.reload();
   }
 
-  function finishMove(it: PortalCalendarItem, days: number, out: MoveResult | null) {
+  function finishMove(it: PortalCalendarItem, days: number, out: MoveResult | null, only = false) {
     if (!out || !out.ok) {
       H.toast(out?.message ?? 'That did not move. Nothing has changed.', true);
       // Part of it may have landed before it stopped, so the only
@@ -261,7 +296,7 @@ export function createMover(H: MoveHost) {
       return;
     }
 
-    shiftCampaign(it.id, days);
+    shiftCampaign(it.id, days, only);
     const moved = out.moved ?? 0;
     const text = moved
       ? `Moved ${it.title} and ${moved} ${stepWord(moved)}`
@@ -291,15 +326,17 @@ export function createMover(H: MoveHost) {
    * moved.
    *
    * Which rows move is not decided twice: movesWithMoment is the one
-   * rule, and the endpoint and this both read it.
+   * rule, and the endpoint and this both read it. `only` is the move
+   * that leaves the steps behind: the moment's own row and the copy of
+   * it each step carries, and nothing else.
    */
-  function shiftCampaign(momentId: string, days: number) {
+  function shiftCampaign(momentId: string, days: number, only = false) {
     // Every step of a moment shares ONE flattened copy of it, so the
     // copy is shifted once by identity rather than once per step.
     const seen = new Set<PortalMoment>();
     for (const i of H.rows()) {
       const own = i.id === momentId;
-      if (own || (i.moment?.id === momentId && movesWithMoment(i))) {
+      if (own || (!only && i.moment?.id === momentId && movesWithMoment(i))) {
         const next = i.date ? shiftIsoDay(i.date, days) : null;
         if (next) i.date = next;
       }

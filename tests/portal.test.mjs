@@ -2595,6 +2595,15 @@ is('plan: a step with no date is neither moved nor counted as frozen',
    plan.steps.some((w) => w.id === 'u1'), false);
 is('plan: days is echoed back', plan.days, 7);
 
+// HQ's other choice: the moment alone.
+const alone = planMomentMove({ id: REMIX, date: '2026-11-13' }, remixSteps, 7, true);
+is('plan: only the moment, and it still moves', alone.moment.to, '2026-11-20');
+is('plan: only the moment leaves every step where it is', alone.steps.length, 0);
+is('plan: only the moment counts nothing as frozen', alone.frozen, 0);
+is('plan: only the moment is not held to the step cap',
+   planMomentMove({ id: REMIX, date: '2026-11-13' },
+     Array.from({ length: 60 }, (_, i) => ({ id: 'big' + i, status: 'Not Started', date: '2026-11-01' })), 7, true)?.steps.length, 0);
+
 // A moment relating to itself would otherwise be shifted twice: once
 // as the moment and once as one of its own steps.
 is('plan: a moment is never its own step',

@@ -2469,6 +2469,25 @@ body.pt-dragging .pt-chip:hover { filter: none; transform: none; }
   font-size: .85rem; font-weight: 600; color: var(--pt-navy);
 }
 
+/* HQ's choice of what goes with the moment. */
+.pt-move-scope {
+  margin: var(--pt-3) 0 0; padding: 0; border: 0; min-width: 0;
+  display: grid; gap: var(--pt-2);
+}
+.pt-move-scope-legend {
+  padding: 0; margin-bottom: var(--pt-2);
+  font-size: .78rem; font-weight: 700; color: var(--pt-muted);
+}
+.pt-move-choice {
+  display: flex; align-items: flex-start; gap: var(--pt-3);
+  min-height: 44px; padding: var(--pt-3) var(--pt-4);
+  border: 1px solid var(--pt-line); border-radius: var(--pt-r-sm);
+  font-size: .88rem; font-weight: 600; color: var(--pt-ink); cursor: pointer;
+}
+.pt-move-choice > input { margin: 2px 0 0; accent-color: var(--pt-navy); flex: none; }
+.pt-move-choice:has(input:checked) { border-color: var(--pt-navy); background: var(--pt-tint); }
+.pt-move-scope:disabled .pt-move-choice { opacity: .6; cursor: default; }
+
 /* Thirty Notion writes take a few seconds and there is no honest
    fraction to show, so this says "working" and does not pretend to
    know how much of it is done. */

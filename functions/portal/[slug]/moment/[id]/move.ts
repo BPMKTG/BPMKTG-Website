@@ -11,6 +11,8 @@
 
      { days }                  do it
      { days, preview: true }   how many rows would that be?
+     { days, only: true }      the moment alone, its steps left where
+                               they are. One of us only.
      { undo: "<token>"}        put it all back
 
    The preview exists because the confirm dialog has to be honest about
@@ -252,11 +254,20 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env, params 
     });
   }
 
+  // Leaving the steps behind makes a plan that counts down to a day
+  // the moment is no longer on. That is sometimes what one of us
+  // means, and never something a client's own move does: theirs takes
+  // the open steps and their pieces along, as it always has. A client
+  // session asking for it is refused outright, not quietly given the
+  // bigger move it did not ask for.
+  const only = ctx.body.only === true;
+  if (only && role !== 'admin') return portalNotFound();
+
   // Said out loud rather than returned as a 404, because this one is
   // not a forged id or a permission problem: it is a campaign bigger
   // than one request can safely carry, and the person dragging it can
   // do nothing about that without being told.
-  if (steps.length > MAX_CASCADE_STEPS) {
+  if (!only && steps.length > MAX_CASCADE_STEPS) {
     console.error('portal: cascade refused,', steps.length, 'steps on', id);
     return writeOk({
       ok: false,
@@ -265,7 +276,7 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env, params 
     });
   }
 
-  const plan = planMomentMove({ id, date: moment.date, dateEnd: moment.dateEnd }, steps, days);
+  const plan = planMomentMove({ id, date: moment.date, dateEnd: moment.dateEnd }, steps, days, only);
   if (!plan) return portalNotFound();
 
   if (ctx.body.preview === true) {
@@ -327,6 +338,7 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env, params 
     moved: done.length,
     failed,
     frozen: plan.frozen,
+    only: only || undefined,
     undo: token || undefined,
     pieces: pieces.moved,
     piecesLeft: pieces.left,

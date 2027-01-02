@@ -510,7 +510,7 @@ export const TOUR_STEPS: TourStep[] = [
   hi('calendar', 'hq.calendar.clash', 'Busy day',
     'Two clients are both busy on this day. Check before you add more to it.'),
   hi('calendar', 'hq.calendar.move', 'Moving a moment',
-    'Dragging a moment moves its whole campaign. You see how many steps change and confirm first.'),
+    'Moving a moment asks first and shows how many open steps it has. Move them and their pieces with it, or move only the moment.'),
   hi('calendar', 'hq.drawer.title', 'Edit in place',
     'Select the title, brief or notes to change them. Your edit saves straight to Notion.'),
   hi('calendar', 'hq.drawer.brief', 'Brief',

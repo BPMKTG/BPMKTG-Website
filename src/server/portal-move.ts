@@ -72,14 +72,20 @@ export interface MovePlan {
  * Returns null when there is nothing legitimate to do: a move of zero
  * or more than the cap, a moment with no date to move from, a date
  * Notion gave us that is not a date, or more steps than the cap.
+ *
+ * `only` moves the moment and leaves every step where it is. That is
+ * one write however big the campaign, so the cap does not apply, and
+ * nothing is counted as frozen because nothing was asked to move.
  */
 export function planMomentMove(
   moment: { id: string; date: string | null; dateEnd?: string | null },
   steps: MoveStep[],
   days: number,
+  only = false,
 ): MovePlan | null {
   if (!isMoveDays(days)) return null;
   if (!isIsoDay(moment.date)) return null;
+  if (only) steps = [];
   if (steps.length > MAX_CASCADE_STEPS) {
     console.error('portal: a cascade of', steps.length, 'steps is too many');
     return null;
